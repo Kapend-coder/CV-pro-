@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,7 +88,7 @@ fun FormScreen(
     var currentStep by remember { mutableIntStateOf(1) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         uri?.let {
             viewModel.updatePhotoPath(it.toString())
@@ -259,7 +260,11 @@ fun FormScreen(
                         onUpdate = { nom, titre, tel, email, adresse, dateN ->
                             viewModel.updatePersonalInfo(nom, titre, tel, email, adresse, dateN)
                         },
-                        onPickPhoto = { photoPickerLauncher.launch("image/*") }
+                        onPickPhoto = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
                     )
                     2 -> Step2Profil(
                         profil = cv.profil,
