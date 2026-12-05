@@ -1,0 +1,40 @@
+package com.example
+
+import com.example.utils.ActivationCodeManager
+import com.example.utils.CodePackType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ExampleUnitTest {
+    @Test
+    fun addition_isCorrect() {
+        assertEquals(4, 2 + 2)
+    }
+
+    @Test
+    fun testActivationCodeGenerationAndVerification() {
+        // Universal demo codes
+        assertEquals(CodePackType.CV_2000, ActivationCodeManager.verifyCode("CV2000"))
+        assertEquals(CodePackType.PACK_5000, ActivationCodeManager.verifyCode("PACK5000"))
+
+        // Test generated sequential codes
+        val codeCv1 = ActivationCodeManager.getCode(CodePackType.CV_2000, 1)
+        val verifiedCv1 = ActivationCodeManager.verifyCode(codeCv1)
+        assertEquals(CodePackType.CV_2000, verifiedCv1)
+
+        val codePro100 = ActivationCodeManager.getCode(CodePackType.PACK_5000, 100)
+        val verifiedPro100 = ActivationCodeManager.verifyCode(codePro100)
+        assertEquals(CodePackType.PACK_5000, verifiedPro100)
+
+        val codeCv2500 = ActivationCodeManager.getCode(CodePackType.CV_2000, 2500)
+        val verifiedCv2500 = ActivationCodeManager.verifyCode(codeCv2500)
+        assertEquals(CodePackType.CV_2000, verifiedCv2500)
+
+        // Invalid codes should return null
+        assertNull(ActivationCodeManager.verifyCode("INVALID_CODE"))
+        assertNull(ActivationCodeManager.verifyCode("CV2-9999-XYZ"))
+        assertNull(ActivationCodeManager.verifyCode("CV2-0001-WRONG"))
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "CV Pro",
+  "description": "Application Android professionnelle de création de CV et lettre de motivation 100% offline pour la RDC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

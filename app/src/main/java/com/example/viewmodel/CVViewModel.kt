@@ -1,0 +1,240 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.AppDatabase
+import com.example.data.CVEntity
+import com.example.data.CVJsonHelper
+import com.example.data.ExperienceItem
+import com.example.data.FormationItem
+import com.example.data.PreferencesManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+sealed class CodeValidationResult {
+    data class SuccessCV(val message: String) : CodeValidationResult()
+    data class SuccessPro(val message: String) : CodeValidationResult()
+    data class Error(val message: String) : CodeValidationResult()
+}
+
+class CVViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db = AppDatabase.getDatabase(application)
+    private val cvDao = db.cvDao()
+    private val prefs = PreferencesManager(application)
+
+    val isPremium: StateFlow<Boolean> = prefs.isPremiumFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val isPro: StateFlow<Boolean> = prefs.isProFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val remainingDays: StateFlow<Int> = prefs.remainingDaysFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
+    val expirationDate: StateFlow<String> = prefs.expirationDateStringFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ""
+    )
+
+    private val _cvState = MutableStateFlow(CVEntity())
+    val cvState: StateFlow<CVEntity> = _cvState.asStateFlow()
+
+    // Letter of motivation states
+    private val _entrepriseCible = MutableStateFlow("Kamoa Copper SA")
+    val entrepriseCible: StateFlow<String> = _entrepriseCible.asStateFlow()
+
+    private val _posteVisé = MutableStateFlow("Ingénieur Informaticien / Développeur")
+    val posteVisé: StateFlow<String> = _posteVisé.asStateFlow()
+
+    private val _villeLettre = MutableStateFlow("Kolwezi")
+    val villeLettre: StateFlow<String> = _villeLettre.asStateFlow()
+
+    private val _lettreTexte = MutableStateFlow("")
+    val lettreTexte: StateFlow<String> = _lettreTexte.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val existing = cvDao.getCV()
+            if (existing != null) {
+                _cvState.value = existing
+            } else {
+                val initial = CVEntity()
+                cvDao.insertOrUpdate(initial)
+                _cvState.value = initial
+            }
+            regenerateLettre()
+        }
+    }
+
+    private var saveJob: kotlinx.coroutines.Job? = null
+
+    fun updateCV(updated: CVEntity) {
+        _cvState.value = updated
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(300)
+            cvDao.insertOrUpdate(updated)
+        }
+    }
+
+    fun saveNow() {
+        saveJob?.cancel()
+        val current = _cvState.value
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            cvDao.insertOrUpdate(current)
+        }
+    }
+
+    fun updatePersonalInfo(
+        nom: String,
+        titre: String,
+        tel: String,
+        email: String,
+        adresse: String,
+        dateNaissance: String
+    ) {
+        val updated = _cvState.value.copy(
+            nom = nom,
+            titre = titre,
+            tel = tel,
+            email = email,
+            adresse = adresse,
+            dateNaissance = dateNaissance
+        )
+        updateCV(updated)
+        if (_posteVisé.value.isBlank() || _posteVisé.value == "Ingénieur Informaticien / Développeur") {
+            _posteVisé.value = titre
+        }
+    }
+
+    fun updatePhotoPath(path: String) {
+        val updated = _cvState.value.copy(photoPath = path)
+        updateCV(updated)
+    }
+
+    fun updateProfil(profil: String) {
+        val updated = _cvState.value.copy(profil = profil)
+        updateCV(updated)
+    }
+
+    fun updateExperiences(list: List<ExperienceItem>) {
+        val json = CVJsonHelper.serializeExperiences(list)
+        val updated = _cvState.value.copy(experiencesJson = json)
+        updateCV(updated)
+    }
+
+    fun updateFormations(list: List<FormationItem>) {
+        val json = CVJsonHelper.serializeFormations(list)
+        val updated = _cvState.value.copy(formationsJson = json)
+        updateCV(updated)
+    }
+
+    fun updateCompetences(list: List<String>) {
+        val json = CVJsonHelper.serializeStringList(list)
+        val updated = _cvState.value.copy(competencesJson = json)
+        updateCV(updated)
+    }
+
+    fun updateLangues(list: List<String>) {
+        val json = CVJsonHelper.serializeStringList(list)
+        val updated = _cvState.value.copy(languesJson = json)
+        updateCV(updated)
+    }
+
+    fun selectModel(modelId: Int) {
+        val updated = _cvState.value.copy(selectedModelId = modelId)
+        updateCV(updated)
+    }
+
+    fun setEntrepriseCible(value: String) {
+        _entrepriseCible.value = value
+    }
+
+    fun setPosteVisé(value: String) {
+        _posteVisé.value = value
+    }
+
+    fun setVilleLettre(value: String) {
+        _villeLettre.value = value
+    }
+
+    fun setLettreTexte(value: String) {
+        _lettreTexte.value = value
+    }
+
+    fun regenerateLettre() {
+        val dateFormatted = SimpleDateFormat("dd MMMM yyyy", Locale.FRENCH).format(Date())
+        val cv = _cvState.value
+        val ent = _entrepriseCible.value.ifBlank { "L'Entreprise" }
+        val pst = _posteVisé.value.ifBlank { cv.titre.ifBlank { "Poste souhaité" } }
+        val vil = _villeLettre.value.ifBlank { "Kolwezi" }
+
+        val defaultComps = listOf("développement logiciel", "gestion de données", "rigueur technique", "travail en équipe")
+        val comps = CVJsonHelper.parseStringList(cv.competencesJson, defaultComps).take(3).joinToString(", ")
+
+        val text = """$vil, le $dateFormatted
+
+À l'attention de la Direction des Ressources Humaines
+$ent
+$vil, République Démocratique du Congo
+
+Objet : Candidature au poste de $pst
+
+Madame, Monsieur,
+
+Actuellement diplômé et passionné par les défis technologiques et organisationnels de notre région, je me permets de vous soumettre ma candidature pour le poste de $pst au sein de votre prestigieuse structure $ent.
+
+Fort de compétences confirmées en $comps, ainsi que d'une solide rigueur professionnelle, j'ai développé une grande capacité d'adaptation et un sens aigu des responsabilités. Mon parcours m'a permis de collaborer efficacement au sein d'équipes pluridisciplinaires et de délivrer des solutions de haute qualité dans le respect des délais et des exigences opérationnelles.
+
+Intégrer $ent représente pour moi une opportunité exceptionnelle de mettre mon énergie, mes connaissances techniques et ma détermination au service du développement de vos activités à $vil. Je suis prêt à m'investir pleinement pour contribuer activement à vos objectifs de performance.
+
+Restant à votre entière disposition pour un entretien au cours duquel je pourrai vous exposer plus en détail mes motivations et mon engagement, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations les plus distinguées.
+
+
+${cv.nom.ifBlank { "Le Candidat" }}"""
+
+        _lettreTexte.value = text
+    }
+
+    fun validateCode(code: String, onResult: (CodeValidationResult) -> Unit) {
+        val verified = com.example.utils.ActivationCodeManager.verifyCode(code)
+        if (verified != null) {
+            when (verified) {
+                com.example.utils.CodePackType.CV_2000 -> {
+                    viewModelScope.launch {
+                        prefs.setSubscription(isPro = false, durationDays = 30)
+                        onResult(CodeValidationResult.SuccessCV("Félicitations ! Abonnement CV activé pour 1 mois (30 jours) ! Filigrane enlevé."))
+                    }
+                }
+                com.example.utils.CodePackType.PACK_5000 -> {
+                    viewModelScope.launch {
+                        prefs.setSubscription(isPro = true, durationDays = 30)
+                        onResult(CodeValidationResult.SuccessPro("Félicitations ! Abonnement Pack Complet activé pour 1 mois (30 jours) ! CV + Lettre débloqués."))
+                    }
+                }
+            }
+        } else {
+            onResult(CodeValidationResult.Error("Code invalide. Vérifiez votre saisie ou contactez Arsène Kapend sur WhatsApp au +243 977 811 446."))
+        }
+    }
+}

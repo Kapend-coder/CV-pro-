@@ -1,0 +1,988 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+import coil.compose.AsyncImage
+import com.example.data.CVJsonHelper
+import com.example.data.ExperienceItem
+import com.example.data.FormationItem
+import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.SecondaryBlue
+import com.example.viewmodel.CVViewModel
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun FormScreen(
+    navController: NavController,
+    viewModel: CVViewModel,
+    modelId: Int = 1
+) {
+    val cv by viewModel.cvState.collectAsState()
+    var currentStep by remember { mutableIntStateOf(1) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            viewModel.updatePhotoPath(it.toString())
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        text = "Tes informations - Étape $currentStep/5",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            if (currentStep > 1) {
+                                currentStep--
+                            } else {
+                                navController.popBackStack()
+                            }
+                        },
+                        modifier = Modifier.testTag("form_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Retour",
+                            tint = Color.White
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = PrimaryBlue
+                )
+            )
+        },
+        bottomBar = {
+            Surface(
+                shadowElevation = 8.dp,
+                color = Color.White
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (currentStep > 1) {
+                        OutlinedButton(
+                            onClick = { currentStep-- },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("form_previous_button")
+                        ) {
+                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Précédent", color = PrimaryBlue, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                    }
+
+                    Button(
+                        onClick = {
+                            if (currentStep < 5) {
+                                currentStep++
+                            } else {
+                                navController.navigate("preview")
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (currentStep == 5) AccentOrange else PrimaryBlue,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("form_next_button")
+                    ) {
+                        Text(if (currentStep == 5) "Aperçu CV" else "Suivant")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = if (currentStep == 5) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFFF8FAFC))
+                .padding(padding)
+        ) {
+            // Linear Progress Indicator
+            LinearProgressIndicator(
+                progress = { currentStep / 5f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp),
+                color = AccentOrange,
+                trackColor = Color(0xFFD6E4F0)
+            )
+
+            // Step Indicator Tabs
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val stepNames = listOf("Perso", "Profil", "Expérience", "Formation", "Compétences")
+                stepNames.forEachIndexed { index, name ->
+                    val stepNum = index + 1
+                    val isSelected = currentStep == stepNum
+                    val isPassed = currentStep > stepNum
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { currentStep = stepNum }
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = when {
+                                isSelected -> PrimaryBlue
+                                isPassed -> SecondaryBlue
+                                else -> Color(0xFFE2E8F0)
+                            },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "$stepNum",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected || isPassed) Color.White else Color(0xFF1E293B)
+                                )
+                            }
+                        }
+                        Text(
+                            text = name,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) PrimaryBlue else Color(0xFF475569)
+                        )
+                    }
+                }
+            }
+
+            // Step Content
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
+            ) {
+                when (currentStep) {
+                    1 -> Step1PersonalInfo(
+                        cv = cv,
+                        onUpdate = { nom, titre, tel, email, adresse, dateN ->
+                            viewModel.updatePersonalInfo(nom, titre, tel, email, adresse, dateN)
+                        },
+                        onPickPhoto = { photoPickerLauncher.launch("image/*") }
+                    )
+                    2 -> Step2Profil(
+                        profil = cv.profil,
+                        onUpdate = { viewModel.updateProfil(it) }
+                    )
+                    3 -> Step3Experiences(
+                        experiencesJson = cv.experiencesJson,
+                        onUpdate = { viewModel.updateExperiences(it) }
+                    )
+                    4 -> Step4Formations(
+                        formationsJson = cv.formationsJson,
+                        onUpdate = { viewModel.updateFormations(it) }
+                    )
+                    5 -> Step5Competences(
+                        competencesJson = cv.competencesJson,
+                        languesJson = cv.languesJson,
+                        onUpdateCompetences = { viewModel.updateCompetences(it) },
+                        onUpdateLangues = { viewModel.updateLangues(it) }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step1PersonalInfo(
+    cv: com.example.data.CVEntity,
+    onUpdate: (String, String, String, String, String, String) -> Unit,
+    onPickPhoto: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Photo de profil",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryBlue
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Photo picker avatar
+            Box(
+                modifier = Modifier
+                    .size(95.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, SecondaryBlue, CircleShape)
+                    .background(Color(0xFFE2E8F0))
+                    .clickable { onPickPhoto() },
+                contentAlignment = Alignment.Center
+            ) {
+                if (cv.photoPath.isNotBlank()) {
+                    AsyncImage(
+                        model = cv.photoPath,
+                        contentDescription = "Photo CV",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.AddPhotoAlternate,
+                            contentDescription = "Ajouter photo",
+                            tint = SecondaryBlue,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Text(
+                            text = "Ajouter",
+                            fontSize = 10.sp,
+                            color = SecondaryBlue,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OutlinedTextField(
+                value = cv.nom,
+                onValueChange = { onUpdate(it, cv.titre, cv.tel, cv.email, cv.adresse, cv.dateNaissance) },
+                label = { Text("Nom complet (ex: Arsène KAPEND)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_nom")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = cv.titre,
+                onValueChange = { onUpdate(cv.nom, it, cv.tel, cv.email, cv.adresse, cv.dateNaissance) },
+                label = { Text("Titre du poste visé") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_titre")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = cv.tel,
+                onValueChange = { onUpdate(cv.nom, cv.titre, it, cv.email, cv.adresse, cv.dateNaissance) },
+                label = { Text("Téléphone (ex: +243..., +33..., +1...)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_tel")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = cv.email,
+                onValueChange = { onUpdate(cv.nom, cv.titre, cv.tel, it, cv.adresse, cv.dateNaissance) },
+                label = { Text("Email professionnel") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_email")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = cv.adresse,
+                onValueChange = { onUpdate(cv.nom, cv.titre, cv.tel, cv.email, it, cv.dateNaissance) },
+                label = { Text("Adresse, Ville & Pays (ex: Kolwezi, Paris, Abidjan...)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_adresse")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = cv.dateNaissance,
+                onValueChange = { onUpdate(cv.nom, cv.titre, cv.tel, cv.email, cv.adresse, it) },
+                label = { Text("Date de naissance (ex: 15/05/1998)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_date_naissance")
+            )
+        }
+    }
+}
+
+@Composable
+private fun Step2Profil(
+    profil: String,
+    onUpdate: (String) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Résumé professionnel",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryBlue
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Présentez brièvement votre parcours, vos forces et vos ambitions pour capter l'attention des recruteurs.",
+                fontSize = 12.sp,
+                color = Color(0xFF475569)
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OutlinedTextField(
+                value = profil,
+                onValueChange = onUpdate,
+                label = { Text("À propos de moi (5-8 lignes)") },
+                minLines = 5,
+                maxLines = 10,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_profil")
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        onUpdate(
+                            "Professionnel rigoureux et engagé, doté d'une expérience concrète en environnement exigeant. " +
+                            "Maîtrise des standards techniques, sens du détail et grande autonomie. Motivé pour apporter une " +
+                            "valeur ajoutée immédiate à votre structure à Kolwezi."
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2E8F0)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text("Exemple Pro", color = PrimaryBlue, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step3Experiences(
+    experiencesJson: String,
+    onUpdate: (List<ExperienceItem>) -> Unit
+) {
+    var items by remember(experiencesJson) {
+        mutableStateOf(CVJsonHelper.parseExperiences(experiencesJson))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Expériences professionnelles",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryBlue
+            )
+
+            Button(
+                onClick = {
+                    val newList = items + ExperienceItem()
+                    items = newList
+                    onUpdate(newList)
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentOrange,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.testTag("btn_add_experience")
+            ) {
+                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Ajouter", fontSize = 12.sp)
+            }
+        }
+
+        if (items.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Aucune expérience ajoutée. Cliquez sur 'Ajouter'.",
+                        fontSize = 13.sp,
+                        color = Color(0xFF475569)
+                    )
+                }
+            }
+        }
+
+        items.forEachIndexed { index, item ->
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Expérience #${index + 1}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = SecondaryBlue
+                        )
+                        IconButton(
+                            onClick = {
+                                val newList = items.toMutableList().also { it.removeAt(index) }
+                                items = newList
+                                onUpdate(newList)
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Supprimer",
+                                tint = Color(0xFFDC2626),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = item.poste,
+                        onValueChange = { newPoste ->
+                            val updated = item.copy(poste = newPoste)
+                            val newList = items.toMutableList().also { it[index] = updated }
+                            items = newList
+                            onUpdate(newList)
+                        },
+                        label = { Text("Poste occupé") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = item.entreprise,
+                            onValueChange = { newEnt ->
+                                val updated = item.copy(entreprise = newEnt)
+                                val newList = items.toMutableList().also { it[index] = updated }
+                                items = newList
+                                onUpdate(newList)
+                            },
+                            label = { Text("Entreprise") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        OutlinedTextField(
+                            value = item.ville,
+                            onValueChange = { newVille ->
+                                val updated = item.copy(ville = newVille)
+                                val newList = items.toMutableList().also { it[index] = updated }
+                                items = newList
+                                onUpdate(newList)
+                            },
+                            label = { Text("Ville (Kolwezi)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = item.dateDebutFin,
+                        onValueChange = { newDates ->
+                            val updated = item.copy(dateDebutFin = newDates)
+                            val newList = items.toMutableList().also { it[index] = updated }
+                            items = newList
+                            onUpdate(newList)
+                        },
+                        label = { Text("Période (ex: Jan 2022 - Présent)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = item.description,
+                        onValueChange = { newDesc ->
+                            val updated = item.copy(description = newDesc)
+                            val newList = items.toMutableList().also { it[index] = updated }
+                            items = newList
+                            onUpdate(newList)
+                        },
+                        label = { Text("Missions / Résultats (puces séparées par saut de ligne)") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step4Formations(
+    formationsJson: String,
+    onUpdate: (List<FormationItem>) -> Unit
+) {
+    var items by remember(formationsJson) {
+        mutableStateOf(CVJsonHelper.parseFormations(formationsJson))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Formations & Diplômes",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryBlue
+            )
+
+            Button(
+                onClick = {
+                    val newList = items + FormationItem()
+                    items = newList
+                    onUpdate(newList)
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentOrange,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.testTag("btn_add_formation")
+            ) {
+                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Ajouter", fontSize = 12.sp)
+            }
+        }
+
+        items.forEachIndexed { index, item ->
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Diplôme #${index + 1}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = SecondaryBlue
+                        )
+                        IconButton(
+                            onClick = {
+                                val newList = items.toMutableList().also { it.removeAt(index) }
+                                items = newList
+                                onUpdate(newList)
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Supprimer",
+                                tint = Color(0xFFDC2626),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = item.diplome,
+                        onValueChange = { newDip ->
+                            val updated = item.copy(diplome = newDip)
+                            val newList = items.toMutableList().also { it[index] = updated }
+                            items = newList
+                            onUpdate(newList)
+                        },
+                        label = { Text("Diplôme obtenu (ex: Licence Informatique)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = item.ecole,
+                        onValueChange = { newEc ->
+                            val updated = item.copy(ecole = newEc)
+                            val newList = items.toMutableList().also { it[index] = updated }
+                            items = newList
+                            onUpdate(newList)
+                        },
+                        label = { Text("École ou Université (ex: Univ. de Kolwezi)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = item.annee,
+                        onValueChange = { newAn ->
+                            val updated = item.copy(annee = newAn)
+                            val newList = items.toMutableList().also { it[index] = updated }
+                            items = newList
+                            onUpdate(newList)
+                        },
+                        label = { Text("Année (ex: 2019 - 2022)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = item.description,
+                        onValueChange = { newDesc ->
+                            val updated = item.copy(description = newDesc)
+                            val newList = items.toMutableList().also { it[index] = updated }
+                            items = newList
+                            onUpdate(newList)
+                        },
+                        label = { Text("Détails / Mention (Optionnel)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Step5Competences(
+    competencesJson: String,
+    languesJson: String,
+    onUpdateCompetences: (List<String>) -> Unit,
+    onUpdateLangues: (List<String>) -> Unit
+) {
+    val defaultComps = listOf("Développement Mobile", "Gestion de Stock", "Bases de données SQL", "Maintenance Système", "Travail en équipe", "Rigueur & Méthode")
+    var skills by remember(competencesJson) {
+        mutableStateOf(CVJsonHelper.parseStringList(competencesJson, defaultComps))
+    }
+    var newSkillText by remember { mutableStateOf("") }
+
+    val defaultLangs = listOf("Français (Courant)", "Swahili (Langue maternelle)", "Anglais (Professionnel)")
+    var languages by remember(languesJson) {
+        mutableStateOf(CVJsonHelper.parseStringList(languesJson, defaultLangs))
+    }
+    var newLangText by remember { mutableStateOf("") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Compétences
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Compétences professionnelles",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryBlue
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    skills.forEach { skill ->
+                        InputChip(
+                            selected = true,
+                            onClick = {},
+                            label = { Text(skill, fontSize = 11.sp) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Supprimer",
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable {
+                                            val newList = skills - skill
+                                            skills = newList
+                                            onUpdateCompetences(newList)
+                                        }
+                                )
+                            },
+                            colors = InputChipDefaults.inputChipColors(
+                                selectedContainerColor = Color(0xFFE0EDF8),
+                                selectedLabelColor = PrimaryBlue
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newSkillText,
+                        onValueChange = { newSkillText = it },
+                        label = { Text("Nouvelle compétence") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (newSkillText.isNotBlank()) {
+                                val newList = skills + newSkillText.trim()
+                                skills = newList
+                                onUpdateCompetences(newList)
+                                newSkillText = ""
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SecondaryBlue),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Ajouter")
+                    }
+                }
+            }
+        }
+
+        // Langues
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Langues parlées",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryBlue
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    languages.forEach { lang ->
+                        InputChip(
+                            selected = true,
+                            onClick = {},
+                            label = { Text(lang, fontSize = 11.sp) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Supprimer",
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable {
+                                            val newList = languages - lang
+                                            languages = newList
+                                            onUpdateLangues(newList)
+                                        }
+                                )
+                            },
+                            colors = InputChipDefaults.inputChipColors(
+                                selectedContainerColor = Color(0xFFFFEDD5),
+                                selectedLabelColor = Color(0xFF9A3412)
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newLangText,
+                        onValueChange = { newLangText = it },
+                        label = { Text("Ex: Lingala, Tshiluba...") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (newLangText.isNotBlank()) {
+                                val newList = languages + newLangText.trim()
+                                languages = newList
+                                onUpdateLangues(newList)
+                                newLangText = ""
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AccentOrange,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Ajouter")
+                    }
+                }
+            }
+        }
+    }
+}
