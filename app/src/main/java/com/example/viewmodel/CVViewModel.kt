@@ -10,6 +10,9 @@ import com.example.data.CVJsonHelper
 import com.example.data.ExperienceItem
 import com.example.data.FormationItem
 import com.example.data.PreferencesManager
+import com.example.utils.AppUpdateInfo
+import com.example.utils.GitHubUpdateChecker
+import com.example.utils.UpdateCheckResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +75,12 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
     private val _lettreTexte = MutableStateFlow("")
     val lettreTexte: StateFlow<String> = _lettreTexte.asStateFlow()
 
+    private val _updateInfo = MutableStateFlow<AppUpdateInfo?>(null)
+    val updateInfo: StateFlow<AppUpdateInfo?> = _updateInfo.asStateFlow()
+
+    private val _isCheckingUpdates = MutableStateFlow(false)
+    val isCheckingUpdates: StateFlow<Boolean> = _isCheckingUpdates.asStateFlow()
+
     init {
         viewModelScope.launch {
             val existing = cvDao.getCV()
@@ -83,6 +92,31 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
                 _cvState.value = initial
             }
             regenerateLettre()
+        }
+        viewModelScope.launch {
+            val result = GitHubUpdateChecker.checkForUpdate()
+            if (result is UpdateCheckResult.UpdateAvailable) {
+                _updateInfo.value = result.info
+            }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _updateInfo.value = null
+    }
+
+    fun checkUpdatesManually(onResult: (UpdateCheckResult) -> Unit) {
+        viewModelScope.launch {
+            _isCheckingUpdates.value = true
+            try {
+                val result = GitHubUpdateChecker.checkForUpdate()
+                if (result is UpdateCheckResult.UpdateAvailable) {
+                    _updateInfo.value = result.info
+                }
+                onResult(result)
+            } finally {
+                _isCheckingUpdates.value = false
+            }
         }
     }
 

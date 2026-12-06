@@ -64,7 +64,7 @@ fun AppNavGraph(
             PaymentScreen(navController = navController, viewModel = viewModel)
         }
         composable(Screen.About.route) {
-            AboutScreen(navController = navController)
+            AboutScreen(navController = navController, viewModel = viewModel)
         }
     }
 }

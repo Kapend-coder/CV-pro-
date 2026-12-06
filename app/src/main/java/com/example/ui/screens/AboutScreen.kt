@@ -32,11 +32,14 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,8 +47,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,16 +68,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.BuildConfig
 import com.example.R
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.PrimaryBlue
 import com.example.ui.theme.SecondaryBlue
 import com.example.ui.theme.SuccessGreen
+import com.example.utils.AppUpdateInfo
+import com.example.utils.UpdateCheckResult
+import com.example.viewmodel.CVViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(navController: NavController) {
+fun AboutScreen(
+    navController: NavController,
+    viewModel: CVViewModel
+) {
     val context = LocalContext.current
+    val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsState()
+    var availableUpdateDialog by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
     fun openWhatsApp() {
         try {
@@ -266,13 +284,65 @@ fun AboutScreen(navController: NavController) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Voir SmartStock", color = PrimaryBlue, fontWeight = FontWeight.Bold)
                 }
+
+                OutlinedButton(
+                    onClick = {
+                        if (!isCheckingUpdates) {
+                            viewModel.checkUpdatesManually { result ->
+                                when (result) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        availableUpdateDialog = result.info
+                                    }
+                                    UpdateCheckResult.UpToDate -> {
+                                        Toast.makeText(
+                                            context,
+                                            "Vous utilisez déjà la dernière version (v${BuildConfig.VERSION_NAME}).",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                    UpdateCheckResult.NoRepoConfigured -> {
+                                        Toast.makeText(
+                                            context,
+                                            "La vérification GitHub sera active dans l'APK compilé via GitHub Actions.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                    UpdateCheckResult.OfflineOrError -> {
+                                        Toast.makeText(
+                                            context,
+                                            "Hors-ligne ou aucune release GitHub disponible pour le moment.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isCheckingUpdates,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("btn_about_check_update")
+                ) {
+                    if (isCheckingUpdates) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = PrimaryBlue
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Vérification sur GitHub...", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(imageVector = Icons.Default.SystemUpdate, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Vérifier les mises à jour (GitHub)", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
             // Footer
             Text(
-                text = "CV Pro v1.0 - 2026 - 100% Offline - Conçu à Kolwezi pour le monde entier",
+                text = "CV Pro v${BuildConfig.VERSION_NAME} - 2026 - 100% Offline - Conçu à Kolwezi pour le monde entier",
                 fontSize = 11.sp,
                 color = Color(0xFF475569),
                 textAlign = TextAlign.Center,
@@ -282,6 +352,59 @@ fun AboutScreen(navController: NavController) {
 
             Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+
+    availableUpdateDialog?.let { info ->
+        AlertDialog(
+            onDismissRequest = { availableUpdateDialog = null },
+            title = {
+                Text(
+                    text = "Mise à jour v${info.latestVersion} disponible",
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryBlue
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Une nouvelle version de CV Pro est publiée sur GitHub. Installez-la par-dessus votre version actuelle pour conserver tous vos CV et votre abonnement.",
+                        fontSize = 13.sp,
+                        color = Color(0xFF334155)
+                    )
+                    if (info.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = info.releaseNotes.take(280),
+                            fontSize = 12.sp,
+                            color = Color(0xFF475569)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        availableUpdateDialog = null
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl))
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Impossible d'ouvrir le navigateur.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryBlue,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Ouvrir GitHub", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdateDialog = null }) {
+                    Text("Plus tard", color = Color(0xFF475569))
+                }
+            }
+        )
     }
 }
 

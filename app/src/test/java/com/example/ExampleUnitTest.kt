@@ -2,9 +2,11 @@ package com.example
 
 import com.example.utils.ActivationCodeManager
 import com.example.utils.CodePackType
+import com.example.utils.GitHubUpdateChecker
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
@@ -36,5 +38,17 @@ class ExampleUnitTest {
         assertNull(ActivationCodeManager.verifyCode("INVALID_CODE"))
         assertNull(ActivationCodeManager.verifyCode("CV2-9999-XYZ"))
         assertNull(ActivationCodeManager.verifyCode("CV2-0001-WRONG"))
+    }
+
+    @Test
+    fun testGitHubVersionComparison() {
+        assertEquals("1.2", GitHubUpdateChecker.normalizeVersion("v1.2"))
+        assertEquals("2.0.1", GitHubUpdateChecker.normalizeVersion(" V2.0.1 "))
+
+        assertTrue(GitHubUpdateChecker.isNewerVersion("v1.1", "1.0"))
+        assertTrue(GitHubUpdateChecker.isNewerVersion("1.10", "1.2"))
+        assertTrue(GitHubUpdateChecker.isNewerVersion("1.0.1", "1.0"))
+        assertFalse(GitHubUpdateChecker.isNewerVersion("v1.0", "1.0"))
+        assertFalse(GitHubUpdateChecker.isNewerVersion("0.9", "1.0"))
     }
 }

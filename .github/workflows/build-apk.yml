@@ -2,14 +2,11 @@ name: Build CV Pro Android APK
 
 on:
   push:
-    branches:
-      - main
-      - master
   pull_request:
-    branches:
-      - main
-      - master
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -35,6 +32,10 @@ jobs:
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           echo "sdk.dir=$SDK_DIR" > local.properties
+
+          mkdir -p "$SDK_DIR/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e" > "$SDK_DIR/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_DIR/licenses/android-sdk-preview-license"
 
           SDKMANAGER=$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name "sdkmanager" 2>/dev/null | head -n 1 || true)
           if [ -n "$SDKMANAGER" ]; then
@@ -76,11 +77,31 @@ jobs:
         run: ./gradlew :app:assembleDebug --no-daemon
 
       - name: Préparer le fichier APK final
-        run: cp app/build/outputs/apk/debug/app-debug.apk CV_Pro_v1.0_Installation.apk
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_NAME="${VERSION_NAME:-1.0}"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/debug/app-debug.apk CV_Pro_v1.0_Installation.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "CV_Pro_v${VERSION_NAME}_Installation.apk"
 
       - name: Publier l'APK téléchargeable (Actions Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: CV-Pro-v1.0-APK
-          path: CV_Pro_v1.0_Installation.apk
+          name: CV-Pro-APK
+          path: CV_Pro_v${{ env.VERSION_NAME }}_Installation.apk
           if-no-files-found: error
+
+      - name: Publier la Release publique sur GitHub
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${VERSION_NAME}"
+          APK_FILE="CV_Pro_v${VERSION_NAME}_Installation.apk"
+          NOTES="Version ${VERSION_NAME} de CV Pro compilée automatiquement par GitHub Actions. Téléchargez et installez ce fichier APK sur Android pour mettre à jour sans perdre vos CV ni votre abonnement."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_FILE" --clobber
+            gh release edit "$TAG" --latest --title "CV Pro ${TAG}" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$APK_FILE" --latest --title "CV Pro ${TAG}" --notes "$NOTES"
+          fi
