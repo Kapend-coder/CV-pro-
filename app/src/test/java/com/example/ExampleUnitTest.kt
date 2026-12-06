@@ -1,5 +1,9 @@
 package com.example
 
+import com.example.data.CVEntity
+import com.example.ui.components.StructuredCVData
+import com.example.ui.theme.CVLayoutStyle
+import com.example.ui.theme.CVModelRegistry
 import com.example.utils.ActivationCodeManager
 import com.example.utils.CodePackType
 import com.example.utils.GitHubUpdateChecker
@@ -50,5 +54,18 @@ class ExampleUnitTest {
         assertTrue(GitHubUpdateChecker.isNewerVersion("1.0.1", "1.0"))
         assertFalse(GitHubUpdateChecker.isNewerVersion("v1.0", "1.0"))
         assertFalse(GitHubUpdateChecker.isNewerVersion("0.9", "1.0"))
+    }
+
+    @Test
+    fun testStructuredCVDataAndLayoutStyles() {
+        val structured = StructuredCVData.fromEntity(
+            CVEntity(nom = "Jean Kabongo", titre = "Ingénieur Civil", email = "jean@exemple.cd")
+        )
+        assertEquals("Jean Kabongo", structured.fullName)
+        assertEquals("JK", structured.initials)
+        assertTrue(structured.experiences.isNotEmpty())
+        assertTrue(structured.formations.isNotEmpty())
+        assertTrue(structured.skills.isNotEmpty())
+        assertEquals(5, CVLayoutStyle.entries.size)
     }
 }

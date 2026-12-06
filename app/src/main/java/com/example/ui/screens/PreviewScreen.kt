@@ -11,35 +11,35 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Cake
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.automirrored.filled.TextSnippet
+import androidx.compose.material.icons.automirrored.filled.ViewQuilt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -53,10 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -64,10 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
-import com.example.data.CVEntity
-import com.example.data.CVJsonHelper
-import com.example.ui.theme.AccentOrange
+import com.example.ui.components.CVDocumentSheet
+import com.example.ui.theme.CVLayoutStyle
+import com.example.ui.theme.CVModelRegistry
 import com.example.ui.theme.PrimaryBlue
 import com.example.ui.theme.SecondaryBlue
 import com.example.utils.PdfGenerator
@@ -76,7 +72,6 @@ import com.example.viewmodel.CVViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,7 +84,9 @@ fun PreviewScreen(
     val cv by viewModel.cvState.collectAsState()
     val isPremium by viewModel.isPremium.collectAsState()
     val isPro by viewModel.isPro.collectAsState()
-    val modelTheme = com.example.ui.theme.CVModelRegistry.getTheme(cv.selectedModelId)
+    val layoutOverride by viewModel.selectedLayoutOverride.collectAsState()
+    val modelTheme = CVModelRegistry.getTheme(cv.selectedModelId)
+    val activeLayoutStyle = layoutOverride ?: modelTheme.layoutStyle
 
     val sanitizedNom = cv.nom.ifBlank { "Candidat" }.replace("[^a-zA-Z0-9]".toRegex(), "_")
 
@@ -101,7 +98,7 @@ fun PreviewScreen(
                 try {
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openOutputStream(uri)?.use { os ->
-                            PdfGenerator.writeCVPdf(context, cv, isPremium, isPro, os)
+                            PdfGenerator.writeCVPdf(context, cv, isPremium, isPro, os, activeLayoutStyle)
                         }
                     }
                     Toast.makeText(context, "CV PDF enregistré avec succès dans l'emplacement sélectionné !", Toast.LENGTH_LONG).show()
@@ -135,7 +132,7 @@ fun PreviewScreen(
         coroutineScope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
-                    PdfGenerator.generateCVPdf(context, cv, isPremium, isPro)
+                    PdfGenerator.generateCVPdf(context, cv, isPremium, isPro, activeLayoutStyle)
                 }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -250,7 +247,7 @@ fun PreviewScreen(
                                 .weight(1f)
                                 .testTag("btn_download_word")
                         ) {
-                            Icon(imageVector = Icons.Default.TextSnippet, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(imageVector = Icons.AutoMirrored.Filled.TextSnippet, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (wordEnabled) "Word (.docx)" else "Word (2000 FC 🔒)",
@@ -296,357 +293,91 @@ fun PreviewScreen(
                 .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Rendered CV Sheet matching the provided template
+            // Interactive Jetpack Compose Layout Structure Selector
             Card(
-                shape = RoundedCornerShape(4.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(8.dp, RoundedCornerShape(4.dp))
+                    .padding(bottom = 12.dp)
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Header Bar: Nom + Titre poste
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(modelTheme.primaryCompose)
-                            .padding(horizontal = 20.dp, vertical = 22.dp)
-                    ) {
-                        Column {
-                            Text(
-                                text = cv.nom.ifBlank { "VOTRE NOM" }.uppercase(),
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                letterSpacing = 1.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = cv.titre.ifBlank { "Poste recherché" },
-                                fontSize = 14.sp,
-                                color = Color(0xFFE2E8F0),
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    // Gold / Orange Accent Divider
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .background(modelTheme.accentCompose)
-                    )
-
-                    // 2 Columns: Left (35% Blue) & Right (65% White)
+                Column(modifier = Modifier.padding(vertical = 10.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Left Column (35%)
-                        Column(
-                            modifier = Modifier
-                                .weight(0.35f)
-                                .fillMaxHeight()
-                                .background(modelTheme.primaryCompose)
-                                .padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            if (modelTheme.showPhoto) {
-                                // Photo Ronde 90dp
-                                Box(
-                                    modifier = Modifier
-                                        .size(90.dp)
-                                        .clip(CircleShape)
-                                        .border(2.5.dp, modelTheme.accentCompose, CircleShape)
-                                        .background(modelTheme.secondaryCompose),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (cv.photoPath.isNotBlank()) {
-                                        AsyncImage(
-                                            model = cv.photoPath,
-                                            contentDescription = "Photo Candidat",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        val initials = cv.nom.split(" ")
-                                            .mapNotNull { it.firstOrNull()?.uppercase() }
-                                            .take(2)
-                                            .joinToString("")
-                                        Text(
-                                            text = if (initials.isNotBlank()) initials else "CV",
-                                            color = Color.White,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(18.dp))
-                            } else {
-                                Spacer(modifier = Modifier.height(6.dp))
-                            }
-
-                            // Section CONTACT
-                            LeftPreviewSectionTitle("CONTACT", modelTheme.sidebarAccentCompose)
-                            ContactRow(Icons.Default.Phone, cv.tel.ifBlank { "+243 000 000 000" }, modelTheme.sidebarAccentCompose)
-                            ContactRow(Icons.Default.Email, cv.email.ifBlank { "contact@email.cd" }, modelTheme.sidebarAccentCompose)
-                            ContactRow(Icons.Default.LocationOn, cv.adresse.ifBlank { "Kolwezi, RDC" }, modelTheme.sidebarAccentCompose)
-                            if (cv.dateNaissance.isNotBlank()) {
-                                ContactRow(Icons.Default.Cake, cv.dateNaissance, modelTheme.sidebarAccentCompose)
-                            }
-
-                            Spacer(modifier = Modifier.height(18.dp))
-
-                            // Section COMPÉTENCES
-                            LeftPreviewSectionTitle("COMPÉTENCES", modelTheme.sidebarAccentCompose)
-                            val defaultComps = listOf("Développement Mobile", "Gestion de Stock", "Bases de données SQL", "Maintenance Système", "Travail en équipe", "Rigueur & Méthode")
-                            val skills = CVJsonHelper.parseStringList(cv.competencesJson, defaultComps)
-                            skills.forEach { skill ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Text("• ", color = modelTheme.sidebarAccentCompose, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Text(skill, color = Color(0xFFF8FAFC), fontSize = 10.sp)
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(18.dp))
-
-                            // Section LANGUES
-                            LeftPreviewSectionTitle("LANGUES", modelTheme.sidebarAccentCompose)
-                            val defaultLangs = listOf("Français (Courant)", "Swahili (Langue maternelle)", "Anglais (Professionnel)")
-                            val langs = CVJsonHelper.parseStringList(cv.languesJson, defaultLangs)
-                            langs.forEach { lang ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Text("• ", color = modelTheme.sidebarAccentCompose, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Text(lang, color = Color(0xFFF8FAFC), fontSize = 10.sp)
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(20.dp))
-                        }
-
-                        // Right Column (65%)
-                        Column(
-                            modifier = Modifier
-                                .weight(0.65f)
-                                .fillMaxHeight()
-                                .background(Color.White)
-                                .padding(16.dp)
-                        ) {
-                            // Section PROFIL
-                            RightPreviewSectionTitle("PROFIL PROFESSIONNEL", modelTheme.primaryCompose, modelTheme.accentCompose)
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ViewQuilt,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column {
                             Text(
-                                text = cv.profil.ifBlank {
-                                    "Professionnel dynamique et motivé, avec une expérience confirmée et orienté résultats."
-                                },
-                                fontSize = 11.sp,
-                                color = Color(0xFF1E293B),
-                                lineHeight = 15.sp
+                                text = "Mise en page du CV (Compose → PDF)",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryBlue
                             )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            // Section EXPÉRIENCE
-                            RightPreviewSectionTitle("EXPÉRIENCES PROFESSIONNELLES", modelTheme.primaryCompose, modelTheme.accentCompose)
-                            val exps = CVJsonHelper.parseExperiences(cv.experiencesJson)
-                            exps.forEach { exp ->
-                                Column(modifier = Modifier.padding(bottom = 10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = exp.poste.ifBlank { "Poste occupé" },
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.5.sp,
-                                            color = modelTheme.primaryCompose
-                                        )
-                                        Text(
-                                            text = exp.dateDebutFin.ifBlank { "2022 - Présent" },
-                                            fontSize = 10.sp,
-                                            color = Color(0xFF475569)
-                                        )
-                                    }
-                                    Text(
-                                        text = "${exp.entreprise.ifBlank { "Entreprise" }} — ${exp.ville.ifBlank { "Kolwezi" }}",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = modelTheme.secondaryCompose
-                                    )
-                                    if (exp.description.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        val lines = exp.description.split("\n")
-                                        lines.forEach { line ->
-                                            if (line.isNotBlank()) {
-                                                Row(
-                                                    modifier = Modifier.padding(vertical = 1.dp),
-                                                    verticalAlignment = Alignment.Top
-                                                ) {
-                                                    Text("• ", color = modelTheme.secondaryCompose, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                    Text(
-                                                        text = line.trim(),
-                                                        fontSize = 10.sp,
-                                                        color = Color(0xFF1E293B),
-                                                        lineHeight = 13.sp
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            // Section FORMATION
-                            RightPreviewSectionTitle("FORMATION & ÉDUCATION", modelTheme.primaryCompose, modelTheme.accentCompose)
-                            val forms = CVJsonHelper.parseFormations(cv.formationsJson)
-                            forms.forEach { f ->
-                                Column(modifier = Modifier.padding(bottom = 8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = f.diplome.ifBlank { "Diplôme" },
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            color = modelTheme.primaryCompose
-                                        )
-                                        Text(
-                                            text = f.annee.ifBlank { "2020" },
-                                            fontSize = 10.sp,
-                                            color = Color(0xFF475569)
-                                        )
-                                    }
-                                    Text(
-                                        text = f.ecole.ifBlank { "Établissement" },
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = modelTheme.secondaryCompose
-                                    )
-                                    if (f.description.isNotBlank()) {
-                                        Text(
-                                            text = f.description,
-                                            fontSize = 9.5.sp,
-                                            color = Color(0xFF334155)
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                text = "${activeLayoutStyle.label} • ${activeLayoutStyle.subtitle}",
+                                fontSize = 10.5.sp,
+                                color = Color(0xFF475569)
+                            )
                         }
                     }
-
-                    // Watermark indicator if Free version
-                    if (!isPremium && !isPro) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color(0xFFF1F5F9))
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Généré avec CV Pro - Version Gratuite - Passez Premium pour enlever",
-                                fontSize = 10.sp,
-                                color = Color(0xFF475569),
-                                fontWeight = FontWeight.Medium
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(CVLayoutStyle.entries) { style ->
+                            val isSelected = style == activeLayoutStyle
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { viewModel.selectLayoutStyle(style) },
+                                label = {
+                                    Text(
+                                        text = style.label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                leadingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PrimaryBlue,
+                                    selectedLabelColor = Color.White,
+                                    selectedLeadingIconColor = Color.White
+                                ),
+                                modifier = Modifier.testTag("layout_chip_${style.id}")
                             )
                         }
                     }
                 }
             }
 
+            // Rendered CV Sheet using Jetpack Compose layout templates
+            CVDocumentSheet(
+                cv = cv,
+                modelTheme = modelTheme,
+                layoutStyle = activeLayoutStyle,
+                isPremium = isPremium,
+                isPro = isPro
+            )
+
             Spacer(modifier = Modifier.height(20.dp))
         }
-    }
-}
-
-@Composable
-private fun LeftPreviewSectionTitle(title: String, accentColor: Color = AccentOrange) {
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-        Text(
-            text = title,
-            color = accentColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(accentColor.copy(alpha = 0.5f))
-        )
-    }
-}
-
-@Composable
-private fun RightPreviewSectionTitle(
-    title: String,
-    titleColor: Color = PrimaryBlue,
-    accentColor: Color = AccentOrange
-) {
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-        Text(
-            text = title,
-            color = titleColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .width(36.dp)
-                    .height(2.dp)
-                    .background(accentColor)
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(1.dp)
-                    .background(Color(0xFFE2E8F0))
-            )
-        }
-    }
-}
-
-@Composable
-private fun ContactRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String,
-    iconTint: Color
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(13.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = text,
-            color = Color.White,
-            fontSize = 9.5.sp,
-            maxLines = 2
-        )
     }
 }

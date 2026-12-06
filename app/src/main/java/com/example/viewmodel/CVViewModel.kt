@@ -10,6 +10,7 @@ import com.example.data.CVJsonHelper
 import com.example.data.ExperienceItem
 import com.example.data.FormationItem
 import com.example.data.PreferencesManager
+import com.example.ui.theme.CVLayoutStyle
 import com.example.utils.AppUpdateInfo
 import com.example.utils.GitHubUpdateChecker
 import com.example.utils.UpdateCheckResult
@@ -80,6 +81,9 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isCheckingUpdates = MutableStateFlow(false)
     val isCheckingUpdates: StateFlow<Boolean> = _isCheckingUpdates.asStateFlow()
+
+    private val _selectedLayoutOverride = MutableStateFlow<CVLayoutStyle?>(null)
+    val selectedLayoutOverride: StateFlow<CVLayoutStyle?> = _selectedLayoutOverride.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -196,8 +200,13 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectModel(modelId: Int) {
+        _selectedLayoutOverride.value = null
         val updated = _cvState.value.copy(selectedModelId = modelId)
         updateCV(updated)
+    }
+
+    fun selectLayoutStyle(style: CVLayoutStyle) {
+        _selectedLayoutOverride.value = style
     }
 
     fun setEntrepriseCible(value: String) {

@@ -2,6 +2,38 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+enum class CVLayoutStyle(
+    val id: String,
+    val label: String,
+    val subtitle: String
+) {
+    SIDEBAR_LEFT(
+        id = "sidebar_left",
+        label = "Latéral Gauche",
+        subtitle = "Colonne latérale colorée + corps structuré"
+    ),
+    TOP_BANNER_TWO_COLUMN(
+        id = "top_banner_2col",
+        label = "Bannière 2 Col.",
+        subtitle = "En-tête complet + double colonne claire"
+    ),
+    ATS_SINGLE_COLUMN(
+        id = "ats_single",
+        label = "ATS Mono-Col.",
+        subtitle = "Linéaire épuré optimisé pour filtres ATS"
+    ),
+    SIDEBAR_RIGHT_EDITORIAL(
+        id = "sidebar_right",
+        label = "Éditorial Droit",
+        subtitle = "Corps principal à gauche + panneau droit"
+    ),
+    EUROPASS_STRUCTURED(
+        id = "europass",
+        label = "Grille Europass",
+        subtitle = "Alignement institutionnel avec rail de labels"
+    )
+}
+
 data class CVModelTheme(
     val id: Int,
     val name: String,
@@ -15,7 +47,8 @@ data class CVModelTheme(
     val secondaryAndroid: Int,
     val accentAndroid: Int,
     val sidebarAccentAndroid: Int,
-    val showPhoto: Boolean = true
+    val showPhoto: Boolean = true,
+    val layoutStyle: CVLayoutStyle = CVLayoutStyle.SIDEBAR_LEFT
 )
 
 object CVModelRegistry {
@@ -32,7 +65,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(10, 61, 98),
             secondaryAndroid = android.graphics.Color.rgb(0, 82, 204),
             accentAndroid = android.graphics.Color.rgb(234, 88, 12),
-            sidebarAccentAndroid = android.graphics.Color.rgb(253, 186, 116)
+            sidebarAccentAndroid = android.graphics.Color.rgb(253, 186, 116),
+            layoutStyle = CVLayoutStyle.SIDEBAR_LEFT
         ),
         CVModelTheme(
             id = 2,
@@ -46,7 +80,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(30, 58, 138),
             secondaryAndroid = android.graphics.Color.rgb(29, 78, 216),
             accentAndroid = android.graphics.Color.rgb(6, 182, 212),
-            sidebarAccentAndroid = android.graphics.Color.rgb(103, 232, 249)
+            sidebarAccentAndroid = android.graphics.Color.rgb(103, 232, 249),
+            layoutStyle = CVLayoutStyle.TOP_BANNER_TWO_COLUMN
         ),
         CVModelTheme(
             id = 3,
@@ -61,7 +96,8 @@ object CVModelRegistry {
             secondaryAndroid = android.graphics.Color.rgb(157, 23, 77),
             accentAndroid = android.graphics.Color.rgb(225, 29, 72),
             sidebarAccentAndroid = android.graphics.Color.rgb(253, 164, 175),
-            showPhoto = false
+            showPhoto = false,
+            layoutStyle = CVLayoutStyle.ATS_SINGLE_COLUMN
         ),
         CVModelTheme(
             id = 4,
@@ -75,7 +111,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(31, 41, 55),
             secondaryAndroid = android.graphics.Color.rgb(180, 83, 9),
             accentAndroid = android.graphics.Color.rgb(234, 88, 12),
-            sidebarAccentAndroid = android.graphics.Color.rgb(253, 186, 116)
+            sidebarAccentAndroid = android.graphics.Color.rgb(253, 186, 116),
+            layoutStyle = CVLayoutStyle.SIDEBAR_LEFT
         ),
         CVModelTheme(
             id = 5,
@@ -89,7 +126,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(6, 78, 59),
             secondaryAndroid = android.graphics.Color.rgb(4, 120, 87),
             accentAndroid = android.graphics.Color.rgb(13, 148, 136),
-            sidebarAccentAndroid = android.graphics.Color.rgb(110, 231, 183)
+            sidebarAccentAndroid = android.graphics.Color.rgb(110, 231, 183),
+            layoutStyle = CVLayoutStyle.SIDEBAR_LEFT
         ),
         CVModelTheme(
             id = 6,
@@ -103,7 +141,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(76, 29, 149),
             secondaryAndroid = android.graphics.Color.rgb(109, 40, 217),
             accentAndroid = android.graphics.Color.rgb(217, 119, 6),
-            sidebarAccentAndroid = android.graphics.Color.rgb(252, 211, 77)
+            sidebarAccentAndroid = android.graphics.Color.rgb(252, 211, 77),
+            layoutStyle = CVLayoutStyle.TOP_BANNER_TWO_COLUMN
         ),
         CVModelTheme(
             id = 7,
@@ -117,7 +156,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(17, 24, 39),
             secondaryAndroid = android.graphics.Color.rgb(55, 65, 81),
             accentAndroid = android.graphics.Color.rgb(220, 38, 38),
-            sidebarAccentAndroid = android.graphics.Color.rgb(252, 165, 165)
+            sidebarAccentAndroid = android.graphics.Color.rgb(252, 165, 165),
+            layoutStyle = CVLayoutStyle.SIDEBAR_RIGHT_EDITORIAL
         ),
         CVModelTheme(
             id = 8,
@@ -131,7 +171,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(0, 51, 153),
             secondaryAndroid = android.graphics.Color.rgb(29, 78, 216),
             accentAndroid = android.graphics.Color.rgb(234, 179, 8),
-            sidebarAccentAndroid = android.graphics.Color.rgb(253, 224, 71)
+            sidebarAccentAndroid = android.graphics.Color.rgb(253, 224, 71),
+            layoutStyle = CVLayoutStyle.EUROPASS_STRUCTURED
         ),
         CVModelTheme(
             id = 9,
@@ -145,7 +186,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(6, 78, 59),
             secondaryAndroid = android.graphics.Color.rgb(146, 64, 14),
             accentAndroid = android.graphics.Color.rgb(217, 119, 6),
-            sidebarAccentAndroid = android.graphics.Color.rgb(252, 211, 77)
+            sidebarAccentAndroid = android.graphics.Color.rgb(252, 211, 77),
+            layoutStyle = CVLayoutStyle.ATS_SINGLE_COLUMN
         ),
         CVModelTheme(
             id = 10,
@@ -159,7 +201,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(30, 27, 75),
             secondaryAndroid = android.graphics.Color.rgb(14, 116, 144),
             accentAndroid = android.graphics.Color.rgb(6, 182, 212),
-            sidebarAccentAndroid = android.graphics.Color.rgb(103, 232, 249)
+            sidebarAccentAndroid = android.graphics.Color.rgb(103, 232, 249),
+            layoutStyle = CVLayoutStyle.SIDEBAR_LEFT
         ),
         CVModelTheme(
             id = 11,
@@ -173,7 +216,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(112, 26, 117),
             secondaryAndroid = android.graphics.Color.rgb(162, 28, 175),
             accentAndroid = android.graphics.Color.rgb(217, 119, 6),
-            sidebarAccentAndroid = android.graphics.Color.rgb(252, 211, 77)
+            sidebarAccentAndroid = android.graphics.Color.rgb(252, 211, 77),
+            layoutStyle = CVLayoutStyle.TOP_BANNER_TWO_COLUMN
         ),
         CVModelTheme(
             id = 12,
@@ -187,7 +231,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(22, 78, 99),
             secondaryAndroid = android.graphics.Color.rgb(3, 105, 161),
             accentAndroid = android.graphics.Color.rgb(16, 185, 129),
-            sidebarAccentAndroid = android.graphics.Color.rgb(110, 231, 183)
+            sidebarAccentAndroid = android.graphics.Color.rgb(110, 231, 183),
+            layoutStyle = CVLayoutStyle.SIDEBAR_LEFT
         ),
         CVModelTheme(
             id = 13,
@@ -201,7 +246,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(24, 24, 27),
             secondaryAndroid = android.graphics.Color.rgb(71, 85, 105),
             accentAndroid = android.graphics.Color.rgb(100, 116, 139),
-            sidebarAccentAndroid = android.graphics.Color.rgb(203, 213, 225)
+            sidebarAccentAndroid = android.graphics.Color.rgb(203, 213, 225),
+            layoutStyle = CVLayoutStyle.SIDEBAR_RIGHT_EDITORIAL
         ),
         CVModelTheme(
             id = 14,
@@ -215,7 +261,8 @@ object CVModelRegistry {
             primaryAndroid = android.graphics.Color.rgb(30, 41, 59),
             secondaryAndroid = android.graphics.Color.rgb(4, 120, 87),
             accentAndroid = android.graphics.Color.rgb(16, 185, 129),
-            sidebarAccentAndroid = android.graphics.Color.rgb(110, 231, 183)
+            sidebarAccentAndroid = android.graphics.Color.rgb(110, 231, 183),
+            layoutStyle = CVLayoutStyle.SIDEBAR_RIGHT_EDITORIAL
         )
     )
 

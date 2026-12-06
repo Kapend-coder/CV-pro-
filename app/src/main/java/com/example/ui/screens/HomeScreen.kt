@@ -64,20 +64,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.ui.components.CVLayoutMiniThumbnail
 import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.CVModelRegistry
+import com.example.ui.theme.CVModelTheme
 import com.example.ui.theme.PrimaryBlue
 import com.example.ui.theme.SecondaryBlue
 import com.example.ui.theme.SuccessGreen
 import com.example.viewmodel.CVViewModel
-
-data class CVModelItem(
-    val id: Int,
-    val name: String,
-    val isFree: Boolean,
-    val description: String,
-    val previewPrimaryColor: Color,
-    val previewSecondaryColor: Color
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,16 +86,7 @@ fun HomeScreen(
     val updateInfo by viewModel.updateInfo.collectAsState()
     val context = LocalContext.current
 
-    val models = com.example.ui.theme.CVModelRegistry.models.map { theme ->
-        CVModelItem(
-            id = theme.id,
-            name = theme.name,
-            isFree = theme.isFree,
-            description = theme.description,
-            previewPrimaryColor = theme.primaryCompose,
-            previewSecondaryColor = theme.secondaryCompose
-        )
-    }
+    val models: List<CVModelTheme> = CVModelRegistry.models
 
     Scaffold(
         topBar = {
@@ -383,7 +368,7 @@ fun HomeScreen(
                 }
             }
 
-            // 8 Model Cards
+            // Model Cards with Layout-Accurate Mini Thumbnails
             items(models) { model ->
                 val isUnlocked = model.isFree || isPremium || isPro
                 Card(
@@ -403,7 +388,6 @@ fun HomeScreen(
                         .testTag("model_card_${model.id}")
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        // Thumbnail representation of the CV
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -411,98 +395,7 @@ fun HomeScreen(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Color(0xFFF1F5F9))
                         ) {
-                            // Mini CV Representation
-                            Row(modifier = Modifier.fillMaxSize()) {
-                                // Left colored mini bar (35%)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(0.35f)
-                                        .fillMaxSize()
-                                        .background(model.previewPrimaryColor)
-                                        .padding(6.dp),
-                                    contentAlignment = Alignment.TopCenter
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = Color.White.copy(alpha = 0.9f),
-                                            modifier = Modifier.size(24.dp)
-                                        ) {}
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.8f)
-                                                .height(3.dp)
-                                                .background(Color.White.copy(alpha = 0.8f))
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.6f)
-                                                .height(3.dp)
-                                                .background(Color.White.copy(alpha = 0.6f))
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.7f)
-                                                .height(3.dp)
-                                                .background(Color.White.copy(alpha = 0.6f))
-                                        )
-                                    }
-                                }
-
-                                // Right mini body (65%)
-                                Column(
-                                    modifier = Modifier
-                                        .weight(0.65f)
-                                        .fillMaxSize()
-                                        .background(Color.White)
-                                        .padding(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(18.dp)
-                                            .background(model.previewPrimaryColor.copy(alpha = 0.9f))
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.9f)
-                                            .height(4.dp)
-                                            .background(model.previewSecondaryColor)
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.7f)
-                                            .height(3.dp)
-                                            .background(Color(0xFFCBD5E1))
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.85f)
-                                            .height(4.dp)
-                                            .background(model.previewSecondaryColor)
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.6f)
-                                            .height(3.dp)
-                                            .background(Color(0xFFCBD5E1))
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.75f)
-                                            .height(3.dp)
-                                            .background(Color(0xFFCBD5E1))
-                                    )
-                                }
-                            }
+                            CVLayoutMiniThumbnail(theme = model)
 
                             // Badges & Locks
                             if (model.isFree) {
@@ -551,6 +444,13 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             color = PrimaryBlue,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = model.layoutStyle.label,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SecondaryBlue,
                             maxLines = 1
                         )
                         Text(
