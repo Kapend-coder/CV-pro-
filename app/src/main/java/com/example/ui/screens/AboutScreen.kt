@@ -1,10 +1,8 @@
 package com.example.ui.screens
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
@@ -59,17 +56,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.BuildConfig
-import com.example.R
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.PrimaryBlue
 import com.example.ui.theme.SecondaryBlue
@@ -110,12 +104,20 @@ fun AboutScreen(
         context.startActivity(shareIntent)
     }
 
-    fun openSmartStockInfo() {
-        Toast.makeText(
-            context,
-            "SmartStock v1.1 : L'application de gestion de stock et caisse pour commerçants congolais.",
-            Toast.LENGTH_LONG
-        ).show()
+    fun openSmartSolutionSite() {
+        try {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://smartsolution-jq7ceh5rya-nw.a.run.app")
+            )
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(
+                context,
+                "Impossible d'ouvrir le navigateur.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     Scaffold(
@@ -158,20 +160,20 @@ fun AboutScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Photo officielle Arsène KAPEND
+            // Badge initiales développeur (sans photo)
             Box(
                 modifier = Modifier
-                    .size(136.dp)
+                    .size(110.dp)
                     .clip(CircleShape)
-                    .border(3.5.dp, AccentOrange, CircleShape)
-                    .background(Color(0xFFD6E4F0)),
+                    .border(3.dp, AccentOrange, CircleShape)
+                    .background(PrimaryBlue),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_arsene_kapend),
-                    contentDescription = "Photo officielle Arsène KAPEND",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = "Profil développeur Arsène KAPEND",
+                    tint = Color.White,
+                    modifier = Modifier.size(56.dp)
                 )
             }
 
@@ -185,7 +187,7 @@ fun AboutScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Informaticien & Développeur d'Apps • Kolwezi, RDC & International",
+                    text = "Informaticien & Développeur • SmartSolution • Kolwezi, RDC",
                     fontSize = 13.sp,
                     color = Color(0xFF475569),
                     textAlign = TextAlign.Center
@@ -201,14 +203,14 @@ fun AboutScreen(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        text = "Biographie & Vision",
+                        text = "À propos du développeur",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = PrimaryBlue
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Je suis Arsène KAPEND, informaticien et développeur d'applications basé à Kolwezi (RDC). Créateur de SmartStock v1.1 (l'application de gestion de caisse et stock qui équipe les commerçants) et de CV Pro.\n\nMa mission est de concevoir des solutions technologiques de pointe, 100% hors-ligne, rapides et accessibles pour les candidats, étudiants et professionnels de RDC, d'Afrique et du monde entier.\n\nCV Pro permet à chacun de créer un CV aux normes internationales et une lettre de motivation percutante directement depuis son smartphone, sans dépendre d'une connexion internet ni d'un cybercafé.",
+                        text = "Arsène KAPEND est informaticien et développeur d'applications basé à Kolwezi (RDC). À travers SmartSolution et CV Pro, sa mission est de proposer des outils numériques fiables, rapides et utilisables sans connexion internet.\n\nCV Pro permet de rédiger, importer (PDF/Word) et exporter un CV professionnel ainsi qu'une lettre de motivation directement depuis un smartphone.",
                         fontSize = 12.5.sp,
                         color = Color(0xFF334155),
                         lineHeight = 18.sp
@@ -228,17 +230,16 @@ fun AboutScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Coordonnées directes & Réseaux",
+                        text = "Coordonnées directes & Site",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = PrimaryBlue
                     )
 
-                    AboutContactRow(Icons.Default.Phone, "+243 977 811 446 (Airtel Money & WhatsApp International)")
-                    AboutContactRow(Icons.Default.LocationOn, "Kolwezi, Lualaba, RDC • Disponible à l'International")
-                    AboutContactRow(Icons.Default.Email, "arsene.kapend@email.cd")
-                    AboutContactRow(Icons.Default.Inventory, "SmartStock v1.1 — Gérez. Vendez. Grandissez.")
-                    AboutContactRow(Icons.Default.Public, "Applications 100% Hors-Ligne pour le Monde")
+                    AboutContactRow(Icons.Default.Phone, "+243 977 811 446 (WhatsApp & Support)")
+                    AboutContactRow(Icons.Default.Email, "arsenekapendakalend@gmail.com")
+                    AboutContactRow(Icons.Default.LocationOn, "Kolwezi, Lualaba, RDC")
+                    AboutContactRow(Icons.Default.Public, "smartsolution-jq7ceh5rya-nw.a.run.app")
                 }
             }
 
@@ -276,13 +277,13 @@ fun AboutScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { openSmartStockInfo() },
+                    onClick = { openSmartSolutionSite() },
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("btn_about_smartstock")
+                    modifier = Modifier.fillMaxWidth().testTag("btn_about_website")
                 ) {
-                    Icon(imageVector = Icons.Default.Inventory, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                    Icon(imageVector = Icons.Default.Public, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Voir SmartStock", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                    Text("Ouvrir le site SmartSolution", color = PrimaryBlue, fontWeight = FontWeight.Bold)
                 }
 
                 OutlinedButton(

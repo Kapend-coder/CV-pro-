@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,11 +37,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -73,6 +79,7 @@ import com.example.data.CVJsonHelper
 import com.example.data.ExperienceItem
 import com.example.data.FormationItem
 import com.example.ui.theme.AccentOrange
+import com.example.ui.theme.CVModelRegistry
 import com.example.ui.theme.PrimaryBlue
 import com.example.ui.theme.SecondaryBlue
 import com.example.viewmodel.CVViewModel
@@ -85,13 +92,38 @@ fun FormScreen(
     modelId: Int = 1
 ) {
     val cv by viewModel.cvState.collectAsState()
+    val isImportingCV by viewModel.isImportingCV.collectAsState()
     var currentStep by remember { mutableIntStateOf(1) }
+    val context = LocalContext.current
+    val selectedModelName = CVModelRegistry.getTheme(cv.selectedModelId).name
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         uri?.let {
             viewModel.updatePhotoPath(it.toString())
+        }
+    }
+
+    val importCvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.importCVFromUri(context, uri) { result ->
+                result.onSuccess { imported ->
+                    Toast.makeText(
+                        context,
+                        "Informations importées depuis ${imported.sourceFileName} (${imported.experiencesFound} exp., ${imported.formationsFound} form.) !",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.localizedMessage ?: "Erreur lors de l'importation du CV.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 
@@ -257,6 +289,18 @@ fun FormScreen(
                 when (currentStep) {
                     1 -> Step1PersonalInfo(
                         cv = cv,
+                        selectedModelName = selectedModelName,
+                        isImportingCV = isImportingCV,
+                        onImportCV = {
+                            importCvLauncher.launch(
+                                arrayOf(
+                                    "application/pdf",
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                    "application/msword",
+                                    "text/plain"
+                                )
+                            )
+                        },
                         onUpdate = { nom, titre, tel, email, adresse, dateN ->
                             viewModel.updatePersonalInfo(nom, titre, tel, email, adresse, dateN)
                         },
@@ -295,25 +339,86 @@ fun FormScreen(
 @Composable
 private fun Step1PersonalInfo(
     cv: com.example.data.CVEntity,
+    selectedModelName: String,
+    isImportingCV: Boolean,
+    onImportCV: () -> Unit,
     onUpdate: (String, String, String, String, String, String) -> Unit,
     onPickPhoto: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
+            border = BorderStroke(1.dp, SecondaryBlue.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = "Photo de profil",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = PrimaryBlue
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Remplissage rapide depuis un CV",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryBlue
+                    )
+                    Text(
+                        text = "Importez un CV PDF ou Word (.docx) pour remplir et adapter au modèle « $selectedModelName ».",
+                        fontSize = 11.sp,
+                        color = Color(0xFF334155),
+                        lineHeight = 14.sp
+                    )
+                }
+                Button(
+                    onClick = onImportCV,
+                    enabled = !isImportingCV,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryBlue,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("form_import_cv_button")
+                ) {
+                    if (isImportingCV) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.UploadFile,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("PDF / Word", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Photo de profil",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryBlue
+                )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -414,15 +519,16 @@ private fun Step1PersonalInfo(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            OutlinedTextField(
-                value = cv.dateNaissance,
-                onValueChange = { onUpdate(cv.nom, cv.titre, cv.tel, cv.email, cv.adresse, it) },
-                label = { Text("Date de naissance (ex: 15/05/1998)") },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("input_date_naissance")
-            )
+                OutlinedTextField(
+                    value = cv.dateNaissance,
+                    onValueChange = { onUpdate(cv.nom, cv.titre, cv.tel, cv.email, cv.adresse, it) },
+                    label = { Text("Date de naissance (ex: 15/05/1998)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_date_naissance")
+                )
+            }
         }
     }
 }

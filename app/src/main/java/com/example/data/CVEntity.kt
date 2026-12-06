@@ -11,7 +11,7 @@ data class CVEntity(
     val nom: String = "Arsène KAPEND",
     val titre: String = "Ingénieur Logiciel & Développeur Mobile",
     val tel: String = "+243 977 811 446",
-    val email: String = "arsene.kapend@email.cd",
+    val email: String = "arsenekapendakalend@gmail.com",
     val adresse: String = "Kolwezi, Lualaba, RDC",
     val dateNaissance: String = "15/05/1998",
     val photoPath: String = "",

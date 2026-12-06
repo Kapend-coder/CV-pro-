@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,14 +33,20 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.BuildConfig
 import com.example.ui.components.CVLayoutMiniThumbnail
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.CVModelRegistry
@@ -71,6 +80,7 @@ import com.example.ui.theme.CVModelTheme
 import com.example.ui.theme.PrimaryBlue
 import com.example.ui.theme.SecondaryBlue
 import com.example.ui.theme.SuccessGreen
+import com.example.utils.UpdateCheckResult
 import com.example.viewmodel.CVViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,9 +94,36 @@ fun HomeScreen(
     val remainingDays by viewModel.remainingDays.collectAsState()
     val cv by viewModel.cvState.collectAsState()
     val updateInfo by viewModel.updateInfo.collectAsState()
+    val showUpdateDialog by viewModel.showUpdateNotificationDialog.collectAsState()
+    val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsState()
+    val isImportingCV by viewModel.isImportingCV.collectAsState()
     val context = LocalContext.current
 
     val models: List<CVModelTheme> = CVModelRegistry.models
+    val selectedTheme = CVModelRegistry.getTheme(cv.selectedModelId)
+
+    val importCvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.importCVFromUri(context, uri) { result ->
+                result.onSuccess { imported ->
+                    Toast.makeText(
+                        context,
+                        "CV « ${imported.sourceFileName} » adapté au modèle ${selectedTheme.name} !",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    navController.navigate("preview")
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.localizedMessage ?: "Impossible de lire ce document.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -112,6 +149,54 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            if (updateInfo != null) {
+                                viewModel.openUpdateNotificationDialog()
+                            } else if (!isCheckingUpdates) {
+                                viewModel.checkUpdatesManually { res ->
+                                    when (res) {
+                                        is UpdateCheckResult.UpdateAvailable -> viewModel.openUpdateNotificationDialog()
+                                        UpdateCheckResult.UpToDate -> Toast.makeText(
+                                            context,
+                                            "Aucune notification : votre application (v${BuildConfig.VERSION_NAME}) est à jour.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        UpdateCheckResult.NoRepoConfigured -> Toast.makeText(
+                                            context,
+                                            "Les notifications de mise à jour seront actives depuis la build GitHub.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        UpdateCheckResult.OfflineOrError -> Toast.makeText(
+                                            context,
+                                            "Hors-ligne : vérification des mises à jour impossible pour le moment.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("home_notification_button")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (updateInfo != null) {
+                                    Badge(containerColor = AccentOrange)
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (updateInfo != null) {
+                                    Icons.Default.NotificationsActive
+                                } else {
+                                    Icons.Default.Notifications
+                                },
+                                contentDescription = "Notifications de mise à jour",
+                                tint = Color.White
+                            )
+                        }
+                    }
+
                     IconButton(
                         onClick = { navController.navigate("about") },
                         modifier = Modifier.testTag("home_about_button")
@@ -310,38 +395,108 @@ fun HomeScreen(
                 }
             }
 
-            // Quick Actions: Gérer mon CV / Aperçu
+            // Quick Actions: Gérer mon CV / Aperçu / Importer PDF ou Word
             item(span = { GridItemSpan(2) }) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = { navController.navigate("form?modelId=${cv.selectedModelId}") },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PrimaryBlue,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_edit_cv_button")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Gérer mon CV", fontSize = 13.sp)
+                        Button(
+                            onClick = { navController.navigate("form?modelId=${cv.selectedModelId}") },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PrimaryBlue,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_edit_cv_button")
+                        ) {
+                            Icon(imageVector = Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Gérer mon CV", fontSize = 13.sp)
+                        }
+
+                        OutlinedButton(
+                            onClick = { navController.navigate("preview") },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_preview_cv_button")
+                        ) {
+                            Icon(imageVector = Icons.Default.Description, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Aperçu CV", color = PrimaryBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
 
-                    OutlinedButton(
-                        onClick = { navController.navigate("preview") },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_preview_cv_button")
+                    // Importer un CV existant (PDF ou Word .docx) et l'adapter au modèle choisi
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, SecondaryBlue.copy(alpha = 0.25f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(imageVector = Icons.Default.Description, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Aperçu CV", color = PrimaryBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Déjà un CV en PDF ou Word ?",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryBlue
+                                )
+                                Text(
+                                    text = "Importez-le pour l'adapter automatiquement au modèle « ${selectedTheme.name} ».",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF475569),
+                                    lineHeight = 14.sp
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    importCvLauncher.launch(
+                                        arrayOf(
+                                            "application/pdf",
+                                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "application/msword",
+                                            "text/plain"
+                                        )
+                                    )
+                                },
+                                enabled = !isImportingCV,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SecondaryBlue,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(9.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("home_import_cv_button")
+                            ) {
+                                if (isImportingCV) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.UploadFile,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Importer", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -464,66 +619,102 @@ fun HomeScreen(
                 }
             }
 
-            // Simulated Banner Ad
-            item(span = { GridItemSpan(2) }) {
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFFFF7ED)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
-                        .clickable { navController.navigate("about") }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = AccentOrange,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Star,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "SmartStock v1.1 • Kolwezi",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = Color(0xFF7C2D12)
-                            )
-                            Text(
-                                text = "Gérez votre stock et caisse sans internet. Créé par Arsène Kapend.",
-                                fontSize = 10.sp,
-                                color = Color(0xFF9A3412)
-                            )
-                        }
-                        Text(
-                            text = "INFO",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF9A3412)
-                        )
-                    }
-                }
-            }
-
             // Bottom Spacer
             item(span = { GridItemSpan(2) }) {
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+
+    // In-App Update Notification Dialog
+    val activeUpdate = updateInfo
+    if (showUpdateDialog && activeUpdate != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdateNotificationDialog() },
+            icon = {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFFEFF6FF),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+            },
+            title = {
+                Text(
+                    text = "Nouvelle mise à jour disponible",
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryBlue,
+                    textAlign = TextAlign.Center
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        color = Color(0xFFFFF7ED),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Version actuelle : v${BuildConfig.VERSION_NAME}  →  Nouvelle : v${activeUpdate.latestVersion}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF9A3412),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Text(
+                        text = "Une mise à jour de CV Pro a été publiée sur GitHub. Installez-la pour profiter des dernières améliorations sans perdre vos CV enregistrés.",
+                        fontSize = 13.sp,
+                        color = Color(0xFF334155)
+                    )
+                    if (activeUpdate.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = activeUpdate.releaseNotes.take(260),
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF475569)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissUpdateNotificationDialog()
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeUpdate.releaseUrl))
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            Toast.makeText(
+                                context,
+                                "Impossible d'ouvrir le navigateur.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryBlue,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.testTag("dialog_update_now_button")
+                ) {
+                    Text("Mettre à jour", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.dismissUpdateNotificationDialog() },
+                    modifier = Modifier.testTag("dialog_update_later_button")
+                ) {
+                    Text("Plus tard", color = Color(0xFF475569))
+                }
+            }
+        )
     }
 }

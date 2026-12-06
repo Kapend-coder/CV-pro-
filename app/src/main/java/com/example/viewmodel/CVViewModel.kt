@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
@@ -12,14 +13,18 @@ import com.example.data.FormationItem
 import com.example.data.PreferencesManager
 import com.example.ui.theme.CVLayoutStyle
 import com.example.utils.AppUpdateInfo
+import com.example.utils.CVDocumentImporter
 import com.example.utils.GitHubUpdateChecker
+import com.example.utils.ImportedCVResult
 import com.example.utils.UpdateCheckResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,8 +84,14 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateInfo = MutableStateFlow<AppUpdateInfo?>(null)
     val updateInfo: StateFlow<AppUpdateInfo?> = _updateInfo.asStateFlow()
 
+    private val _showUpdateNotificationDialog = MutableStateFlow(false)
+    val showUpdateNotificationDialog: StateFlow<Boolean> = _showUpdateNotificationDialog.asStateFlow()
+
     private val _isCheckingUpdates = MutableStateFlow(false)
     val isCheckingUpdates: StateFlow<Boolean> = _isCheckingUpdates.asStateFlow()
+
+    private val _isImportingCV = MutableStateFlow(false)
+    val isImportingCV: StateFlow<Boolean> = _isImportingCV.asStateFlow()
 
     private val _selectedLayoutOverride = MutableStateFlow<CVLayoutStyle?>(null)
     val selectedLayoutOverride: StateFlow<CVLayoutStyle?> = _selectedLayoutOverride.asStateFlow()
@@ -101,12 +112,53 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
             val result = GitHubUpdateChecker.checkForUpdate()
             if (result is UpdateCheckResult.UpdateAvailable) {
                 _updateInfo.value = result.info
+                _showUpdateNotificationDialog.value = true
             }
         }
     }
 
+    fun openUpdateNotificationDialog() {
+        if (_updateInfo.value != null) {
+            _showUpdateNotificationDialog.value = true
+        }
+    }
+
+    fun dismissUpdateNotificationDialog() {
+        _showUpdateNotificationDialog.value = false
+    }
+
     fun dismissUpdateBanner() {
         _updateInfo.value = null
+        _showUpdateNotificationDialog.value = false
+    }
+
+    fun importCVFromUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Result<ImportedCVResult>) -> Unit
+    ) {
+        if (_isImportingCV.value) return
+        viewModelScope.launch {
+            _isImportingCV.value = true
+            try {
+                val existing = _cvState.value
+                val imported = withContext(Dispatchers.IO) {
+                    val res = CVDocumentImporter.importFromUri(context, uri, existing)
+                    cvDao.insertOrUpdate(res.cv)
+                    res
+                }
+                _cvState.value = imported.cv
+                if (imported.cv.titre.isNotBlank()) {
+                    _posteVisé.value = imported.cv.titre
+                }
+                regenerateLettre()
+                onResult(Result.success(imported))
+            } catch (e: Exception) {
+                onResult(Result.failure(e))
+            } finally {
+                _isImportingCV.value = false
+            }
+        }
     }
 
     fun checkUpdatesManually(onResult: (UpdateCheckResult) -> Unit) {
