@@ -67,28 +67,32 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Calculer la version automatique CI
+        run: |
+          RUN_NUM="${{ github.run_number }}"
+          APP_VERSION="1.0.${RUN_NUM}"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$RUN_NUM" >> "$GITHUB_ENV"
+
       - name: Exécuter les tests unitaires
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest -PciVersionCode=${{ env.APP_VERSION_CODE }} -PciVersionName=${{ env.APP_VERSION }} --no-daemon
 
       - name: Vérifier Android Lint
-        run: ./gradlew :app:lintDebug --no-daemon
+        run: ./gradlew :app:lintDebug -PciVersionCode=${{ env.APP_VERSION_CODE }} -PciVersionName=${{ env.APP_VERSION }} --no-daemon
 
       - name: Compiler l'APK Android signé
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug -PciVersionCode=${{ env.APP_VERSION_CODE }} -PciVersionName=${{ env.APP_VERSION }} --no-daemon
 
       - name: Préparer le fichier APK final
         run: |
-          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_NAME="${VERSION_NAME:-1.0}"
-          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           cp app/build/outputs/apk/debug/app-debug.apk CV_Pro_v1.0_Installation.apk
-          cp app/build/outputs/apk/debug/app-debug.apk "CV_Pro_v${VERSION_NAME}_Installation.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "CV_Pro_v${APP_VERSION}_Installation.apk"
 
       - name: Publier l'APK téléchargeable (Actions Artifact)
         uses: actions/upload-artifact@v7
         with:
           name: CV-Pro-APK
-          path: CV_Pro_v${{ env.VERSION_NAME }}_Installation.apk
+          path: CV_Pro_v${{ env.APP_VERSION }}_Installation.apk
           if-no-files-found: error
 
       - name: Publier la Release publique sur GitHub
@@ -96,9 +100,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v${VERSION_NAME}"
-          APK_FILE="CV_Pro_v${VERSION_NAME}_Installation.apk"
-          NOTES="Version ${VERSION_NAME} de CV Pro compilée automatiquement par GitHub Actions. Téléchargez et installez ce fichier APK sur Android pour mettre à jour sans perdre vos CV ni votre abonnement."
+          TAG="v${APP_VERSION}"
+          APK_FILE="CV_Pro_v${APP_VERSION}_Installation.apk"
+          NOTES="Version ${APP_VERSION} (build #${APP_VERSION_CODE}) de CV Pro compilée automatiquement par GitHub Actions. Téléchargez et installez ce fichier APK pour mettre à jour sans perdre vos CV ni votre abonnement."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" --clobber
             gh release edit "$TAG" --latest --title "CV Pro ${TAG}" --notes "$NOTES"

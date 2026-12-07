@@ -304,14 +304,14 @@ fun AboutScreen(
                                     UpdateCheckResult.NoRepoConfigured -> {
                                         Toast.makeText(
                                             context,
-                                            "La vérification GitHub sera active dans l'APK compilé via GitHub Actions.",
+                                            "Les mises à jour automatiques s'activent automatiquement dès la publication.",
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
                                     UpdateCheckResult.OfflineOrError -> {
                                         Toast.makeText(
                                             context,
-                                            "Hors-ligne ou aucune release GitHub disponible pour le moment.",
+                                            "Hors-ligne ou aucune mise à jour disponible pour le moment.",
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
@@ -330,11 +330,11 @@ fun AboutScreen(
                             color = PrimaryBlue
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Vérification sur GitHub...", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                        Text("Vérification en cours...", color = PrimaryBlue, fontWeight = FontWeight.Bold)
                     } else {
                         Icon(imageVector = Icons.Default.SystemUpdate, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Vérifier les mises à jour (GitHub)", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                        Text("Vérifier les mises à jour", color = PrimaryBlue, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -368,7 +368,7 @@ fun AboutScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Une nouvelle version de CV Pro est publiée sur GitHub. Installez-la par-dessus votre version actuelle pour conserver tous vos CV et votre abonnement.",
+                        text = "Une nouvelle version de CV Pro est disponible. Touchez « Mettre à jour » pour la télécharger automatiquement tout en conservant vos CV et votre abonnement.",
                         fontSize = 13.sp,
                         color = Color(0xFF334155)
                     )
@@ -386,7 +386,8 @@ fun AboutScreen(
                     onClick = {
                         availableUpdateDialog = null
                         try {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl))
+                            val targetUrl = info.apkDownloadUrl.ifBlank { info.releaseUrl }
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
                             context.startActivity(intent)
                         } catch (_: Exception) {
                             Toast.makeText(context, "Impossible d'ouvrir le navigateur.", Toast.LENGTH_SHORT).show()
@@ -397,7 +398,7 @@ fun AboutScreen(
                         contentColor = Color.White
                     )
                 ) {
-                    Text("Ouvrir GitHub", fontWeight = FontWeight.Bold)
+                    Text("Mettre à jour", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

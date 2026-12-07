@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.AppDatabase
 import com.example.data.CVEntity
 import com.example.data.CVJsonHelper
@@ -22,6 +23,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,6 +100,20 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedLayoutOverride = MutableStateFlow<CVLayoutStyle?>(null)
     val selectedLayoutOverride: StateFlow<CVLayoutStyle?> = _selectedLayoutOverride.asStateFlow()
 
+    val configuredGithubRepo: StateFlow<String> = prefs.githubRepoFlow
+        .map { saved ->
+            GitHubUpdateChecker.normalizeRepoInput(BuildConfig.GITHUB_REPO)
+                .ifBlank { GitHubUpdateChecker.normalizeRepoInput(saved) }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = GitHubUpdateChecker.normalizeRepoInput(BuildConfig.GITHUB_REPO)
+        )
+
+    private var lastAutoCheckMs = 0L
+    private var lastNotifiedVersion = ""
+
     init {
         viewModelScope.launch {
             val existing = cvDao.getCV()
@@ -109,10 +127,44 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
             regenerateLettre()
         }
         viewModelScope.launch {
-            val result = GitHubUpdateChecker.checkForUpdate()
+            prefs.githubRepoFlow
+                .map { saved ->
+                    GitHubUpdateChecker.normalizeRepoInput(BuildConfig.GITHUB_REPO)
+                        .ifBlank { GitHubUpdateChecker.normalizeRepoInput(saved) }
+                }
+                .distinctUntilChanged()
+                .collect { effectiveRepo ->
+                    if (effectiveRepo.isNotBlank()) {
+                        lastAutoCheckMs = System.currentTimeMillis()
+                        val result = GitHubUpdateChecker.checkForUpdate(repo = effectiveRepo)
+                        if (result is UpdateCheckResult.UpdateAvailable) {
+                            _updateInfo.value = result.info
+                            if (result.info.latestVersion != lastNotifiedVersion) {
+                                lastNotifiedVersion = result.info.latestVersion
+                                _showUpdateNotificationDialog.value = true
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
+    fun checkUpdatesIfNeeded() {
+        val now = System.currentTimeMillis()
+        if (_isCheckingUpdates.value || now - lastAutoCheckMs < 30 * 60 * 1000L) return
+        viewModelScope.launch {
+            val savedRepo = prefs.githubRepoFlow.first()
+            val effectiveRepo = GitHubUpdateChecker.normalizeRepoInput(BuildConfig.GITHUB_REPO)
+                .ifBlank { GitHubUpdateChecker.normalizeRepoInput(savedRepo) }
+            if (effectiveRepo.isBlank()) return@launch
+            lastAutoCheckMs = now
+            val result = GitHubUpdateChecker.checkForUpdate(repo = effectiveRepo)
             if (result is UpdateCheckResult.UpdateAvailable) {
                 _updateInfo.value = result.info
-                _showUpdateNotificationDialog.value = true
+                if (result.info.latestVersion != lastNotifiedVersion) {
+                    lastNotifiedVersion = result.info.latestVersion
+                    _showUpdateNotificationDialog.value = true
+                }
             }
         }
     }
@@ -165,7 +217,31 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isCheckingUpdates.value = true
             try {
-                val result = GitHubUpdateChecker.checkForUpdate()
+                val savedRepo = prefs.githubRepoFlow.first()
+                val effectiveRepo = GitHubUpdateChecker.normalizeRepoInput(BuildConfig.GITHUB_REPO)
+                    .ifBlank { GitHubUpdateChecker.normalizeRepoInput(savedRepo) }
+                val result = GitHubUpdateChecker.checkForUpdate(repo = effectiveRepo)
+                if (result is UpdateCheckResult.UpdateAvailable) {
+                    _updateInfo.value = result.info
+                }
+                onResult(result)
+            } finally {
+                _isCheckingUpdates.value = false
+            }
+        }
+    }
+
+    fun saveGithubRepoAndCheck(rawInput: String, onResult: (UpdateCheckResult) -> Unit) {
+        val normalized = GitHubUpdateChecker.normalizeRepoInput(rawInput)
+        if (normalized.isBlank()) {
+            onResult(UpdateCheckResult.NoRepoConfigured)
+            return
+        }
+        viewModelScope.launch {
+            _isCheckingUpdates.value = true
+            try {
+                prefs.setGithubRepo(normalized)
+                val result = GitHubUpdateChecker.checkForUpdate(repo = normalized)
                 if (result is UpdateCheckResult.UpdateAvailable) {
                     _updateInfo.value = result.info
                 }

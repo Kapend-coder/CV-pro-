@@ -8,8 +8,12 @@ import com.example.ui.theme.CVLayoutStyle
 import com.example.ui.theme.CVModelRegistry
 import com.example.utils.CVDocumentImporter
 import com.example.utils.DocumentAnalysisHelper
+import com.example.utils.GitHubUpdateChecker
+import com.example.utils.SupportedDocFormat
+import com.example.utils.UpdateCheckResult
 import com.example.utils.WordGenerator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -213,5 +217,58 @@ class ExampleRobolectricTest {
     assertTrue(idx1 >= 0 && idx2 > idx1)
     assertTrue(extracted.contains("Rapport Annuel 2026"))
     assertTrue(extracted.contains("Conclusion et Budget"))
+  }
+
+  @Test
+  fun `parseReleaseJson extracts direct apk download url and detects newer CI release`() {
+    val json = """
+      {
+        "tag_name": "v1.0.5",
+        "html_url": "https://github.com/arsenekapend/cv-pro/releases/tag/v1.0.5",
+        "body": "Améliorations de stabilité",
+        "assets": [
+          {
+            "name": "CV_Pro_v1.0.5_Installation.apk",
+            "browser_download_url": "https://github.com/arsenekapend/cv-pro/releases/download/v1.0.5/CV_Pro_v1.0.5_Installation.apk"
+          }
+        ]
+      }
+    """.trimIndent()
+
+    val res = GitHubUpdateChecker.parseReleaseJson(json, "arsenekapend/cv-pro", "1.0.2")
+    assertTrue(res is UpdateCheckResult.UpdateAvailable)
+    val info = (res as UpdateCheckResult.UpdateAvailable).info
+    assertEquals("1.0.5", info.latestVersion)
+    assertEquals(
+      "https://github.com/arsenekapend/cv-pro/releases/download/v1.0.5/CV_Pro_v1.0.5_Installation.apk",
+      info.apkDownloadUrl
+    )
+  }
+
+  @Test
+  fun `prepareDocumentFromBytes detects Office formats inside generic octet-stream ZIP`() {
+    val xlsxBaos = ByteArrayOutputStream()
+    ZipOutputStream(xlsxBaos).use { zos ->
+      zos.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
+      zos.write(
+        """
+        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <sheetData>
+            <row r="1"><c r="A1"><v>2026</v></c></row>
+          </sheetData>
+        </worksheet>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+      )
+      zos.closeEntry()
+    }
+
+    val payload = DocumentAnalysisHelper.prepareDocumentFromBytes(
+      rawBytes = xlsxBaos.toByteArray(),
+      fileName = "fichier_sans_extension",
+      mimeType = "application/octet-stream"
+    )
+    assertEquals(SupportedDocFormat.EXCEL, payload.format)
+    assertNotNull(payload.extractedText)
+    assertTrue(payload.extractedText!!.contains("2026"))
   }
 }

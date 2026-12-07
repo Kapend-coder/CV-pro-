@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -72,6 +73,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import com.example.BuildConfig
 import com.example.ui.components.CVLayoutMiniThumbnail
@@ -99,6 +103,19 @@ fun HomeScreen(
     val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsState()
     val isImportingCV by viewModel.isImportingCV.collectAsState()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.checkUpdatesIfNeeded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val models: List<CVModelTheme> = CVModelRegistry.models
     val selectedTheme = CVModelRegistry.getTheme(cv.selectedModelId)
@@ -165,7 +182,7 @@ fun HomeScreen(
                                         ).show()
                                         UpdateCheckResult.NoRepoConfigured -> Toast.makeText(
                                             context,
-                                            "Les notifications de mise à jour seront actives depuis la build GitHub.",
+                                            "Votre application (v${BuildConfig.VERSION_NAME}) est à jour.",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                         UpdateCheckResult.OfflineOrError -> Toast.makeText(
@@ -340,7 +357,7 @@ fun HomeScreen(
                                         color = PrimaryBlue
                                     )
                                     Text(
-                                        text = "Téléchargez la mise à jour sur GitHub sans perdre vos CV.",
+                                        text = "Touchez « Mettre à jour » pour télécharger la nouvelle version en 1 clic sans perdre vos CV.",
                                         fontSize = 11.5.sp,
                                         color = Color(0xFF334155)
                                     )
@@ -371,7 +388,8 @@ fun HomeScreen(
                                 Button(
                                     onClick = {
                                         try {
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl))
+                                            val targetUrl = info.apkDownloadUrl.ifBlank { info.releaseUrl }
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
                                             context.startActivity(intent)
                                         } catch (_: Exception) {
                                             Toast.makeText(
@@ -463,14 +481,7 @@ fun HomeScreen(
                             }
                             Button(
                                 onClick = {
-                                    importCvLauncher.launch(
-                                        arrayOf(
-                                            "application/pdf",
-                                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                            "application/msword",
-                                            "text/plain"
-                                        )
-                                    )
+                                    importCvLauncher.launch(arrayOf("*/*"))
                                 },
                                 enabled = !isImportingCV,
                                 colors = ButtonDefaults.buttonColors(
@@ -721,7 +732,7 @@ fun HomeScreen(
                         )
                     }
                     Text(
-                        text = "Une mise à jour de CV Pro a été publiée sur GitHub. Installez-la pour profiter des dernières améliorations sans perdre vos CV enregistrés.",
+                        text = "Une nouvelle version de CV Pro est prête. Touchez « Mettre à jour » pour lancer le téléchargement automatiquement sans perdre vos CV enregistrés.",
                         fontSize = 13.sp,
                         color = Color(0xFF334155)
                     )
@@ -739,7 +750,8 @@ fun HomeScreen(
                     onClick = {
                         viewModel.dismissUpdateNotificationDialog()
                         try {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeUpdate.releaseUrl))
+                            val targetUrl = activeUpdate.apkDownloadUrl.ifBlank { activeUpdate.releaseUrl }
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
                             context.startActivity(intent)
                         } catch (_: Exception) {
                             Toast.makeText(

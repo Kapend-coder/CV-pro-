@@ -52,8 +52,19 @@ class ExampleUnitTest {
         assertTrue(GitHubUpdateChecker.isNewerVersion("v1.1", "1.0"))
         assertTrue(GitHubUpdateChecker.isNewerVersion("1.10", "1.2"))
         assertTrue(GitHubUpdateChecker.isNewerVersion("1.0.1", "1.0"))
+        assertTrue(GitHubUpdateChecker.isNewerVersion("1.0.10", "1.0.2"))
         assertFalse(GitHubUpdateChecker.isNewerVersion("v1.0", "1.0"))
         assertFalse(GitHubUpdateChecker.isNewerVersion("0.9", "1.0"))
+    }
+
+    @Test
+    fun testGitHubRepoNormalization() {
+        assertEquals("arsenekapend/cv-pro", GitHubUpdateChecker.normalizeRepoInput("arsenekapend/cv-pro"))
+        assertEquals("arsenekapend/cv-pro", GitHubUpdateChecker.normalizeRepoInput("https://github.com/arsenekapend/cv-pro"))
+        assertEquals("arsenekapend/cv-pro", GitHubUpdateChecker.normalizeRepoInput("https://github.com/arsenekapend/cv-pro.git"))
+        assertEquals("arsenekapend/cv-pro", GitHubUpdateChecker.normalizeRepoInput("https://github.com/arsenekapend/cv-pro/releases/latest"))
+        assertEquals("", GitHubUpdateChecker.normalizeRepoInput(""))
+        assertEquals("", GitHubUpdateChecker.normalizeRepoInput("just-a-word"))
     }
 
     @Test

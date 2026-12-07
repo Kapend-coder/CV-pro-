@@ -1,12 +1,14 @@
 package com.example.viewmodel
 
+import android.app.Application
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.utils.DocumentAnalysisHelper
 import com.example.utils.PreparedDocumentPayload
+import com.example.utils.SupportedDocFormat
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONException
 import org.json.JSONObject
 
 private const val TAG = "DocAnalysisVM"
@@ -82,7 +85,7 @@ sealed interface DocumentQaUiState {
     data class Error(val message: String) : DocumentQaUiState
 }
 
-class DocumentAnalysisViewModel : ViewModel() {
+class DocumentAnalysisViewModel(application: Application) : AndroidViewModel(application) {
 
     private val analysisSchema = Schema.obj(
         properties = mapOf(
@@ -208,27 +211,76 @@ class DocumentAnalysisViewModel : ViewModel() {
         }
     }
 
+    private fun buildAnalysisPrompt(payload: PreparedDocumentPayload, fallbackPdfText: String? = null): Content {
+        val instruction = "Analyse attentivement ce document (${payload.fileName}, format ${payload.format.label}) " +
+            "et fournis en français : le type du document, un résumé clair, les points essentiels, " +
+            "les données structurées clés (dates, montants, acteurs, objectifs, chiffres ou rubriques principales) " +
+            "et 3 questions suggérées pertinentes pour l'utilisateur."
+        val textBody = fallbackPdfText ?: payload.extractedText
+        return content {
+            if (textBody != null) {
+                text("Contenu du document « ${payload.fileName} » (${payload.format.label}) :\n\n$textBody")
+            } else {
+                inlineData(payload.geminiBytes, payload.geminiMimeType)
+            }
+            text(instruction)
+        }
+    }
+
+    private fun buildQaPrompt(
+        payload: PreparedDocumentPayload,
+        historyContext: String,
+        question: String,
+        fallbackPdfText: String? = null
+    ): Content {
+        val textBody = fallbackPdfText ?: payload.extractedText
+        return content {
+            if (textBody != null) {
+                text("Contenu du document « ${payload.fileName} » (${payload.format.label}) :\n\n$textBody")
+            } else {
+                inlineData(payload.geminiBytes, payload.geminiMimeType)
+            }
+            text(
+                "${historyContext}Question de l'utilisateur à propos du document « ${payload.fileName} » :\n$question\n\n" +
+                    "Réponds de façon claire, structurée et strictement basée sur le document fourni."
+            )
+        }
+    }
+
+    private fun isPdfInlineInvalidArgument(e: Exception, payload: PreparedDocumentPayload): Boolean {
+        if (payload.format != SupportedDocFormat.PDF || payload.extractedText != null) return false
+        val msg = e.message.orEmpty().lowercase()
+        if ("app check" in msg || "403" in msg || "401" in msg) return false
+        return e is ServerException && ("400" in msg || "invalid" in msg || "mime" in msg || "pdf" in msg)
+    }
+
     private suspend fun analyzeSelectedDocumentInternal(payload: PreparedDocumentPayload) {
         try {
-            val prompt: Content = content {
-                inlineData(payload.geminiBytes, payload.geminiMimeType)
-                text(
-                    "Analyse attentivement ce document (${payload.fileName}, format ${payload.format.label}) " +
-                        "et fournis en français : le type du document, un résumé clair, les points essentiels, " +
-                        "les données structurées clés (dates, montants, acteurs, objectifs, chiffres ou rubriques principales) " +
-                        "et 3 questions suggérées pertinentes pour l'utilisateur."
-                )
+            suspend fun runStructured(prompt: Content): String {
+                return runWithFallback(
+                    primary = primaryStructuredModel,
+                    fallback = fallbackStructuredModel
+                ) { model ->
+                    val buffer = StringBuilder()
+                    model.generateContentStream(prompt).collect { chunk ->
+                        buffer.append(chunk.text.orEmpty())
+                    }
+                    buffer.toString()
+                }
             }
 
-            val jsonString = runWithFallback(
-                primary = primaryStructuredModel,
-                fallback = fallbackStructuredModel
-            ) { model ->
-                val buffer = StringBuilder()
-                model.generateContentStream(prompt).collect { chunk ->
-                    buffer.append(chunk.text.orEmpty())
+            val jsonString = try {
+                runStructured(buildAnalysisPrompt(payload))
+            } catch (e: Exception) {
+                if (!isPdfInlineInvalidArgument(e, payload)) throw e
+                Log.w(TAG, "PDF inlineData returned HTTP 400; retrying with extracted PDF text", e)
+                val extracted = withContext(Dispatchers.IO) {
+                    DocumentAnalysisHelper.extractPdfTextBytesFallback(getApplication(), payload.geminiBytes)
                 }
-                buffer.toString()
+                if (extracted.isBlank()) throw e
+                val updatedPayload = payload.copy(extractedText = extracted)
+                _selectedDocument.value = updatedPayload
+                runStructured(buildAnalysisPrompt(updatedPayload, fallbackPdfText = extracted))
             }
 
             if (jsonString.isBlank()) {
@@ -247,9 +299,7 @@ class DocumentAnalysisViewModel : ViewModel() {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Firebase AI document analysis failed", e)
-            _analysisState.value = DocumentAnalysisUiState.Error(
-                e.localizedMessage ?: "Erreur lors de l'analyse du document avec Gemini."
-            )
+            _analysisState.value = DocumentAnalysisUiState.Error(formatAiError(e))
         }
     }
 
@@ -274,27 +324,35 @@ class DocumentAnalysisViewModel : ViewModel() {
                     ""
                 }
 
-                val prompt = content {
-                    inlineData(payload.geminiBytes, payload.geminiMimeType)
-                    text(
-                        "${historyContext}Question de l'utilisateur à propos du document « ${payload.fileName} » :\n$question\n\n" +
-                            "Réponds de façon claire, structurée et strictement basée sur le document fourni."
-                    )
+                suspend fun runQa(prompt: Content): String {
+                    return runWithFallback(
+                        primary = primaryChatModel,
+                        fallback = fallbackChatModel
+                    ) { model ->
+                        val buffer = StringBuilder()
+                        model.generateContentStream(prompt).collect { chunk ->
+                            val delta = chunk.text
+                            if (!delta.isNullOrEmpty()) {
+                                buffer.append(delta)
+                                _qaState.value = DocumentQaUiState.Streaming(buffer.toString())
+                            }
+                        }
+                        buffer.toString()
+                    }
                 }
 
-                val answerText = runWithFallback(
-                    primary = primaryChatModel,
-                    fallback = fallbackChatModel
-                ) { model ->
-                    val buffer = StringBuilder()
-                    model.generateContentStream(prompt).collect { chunk ->
-                        val delta = chunk.text
-                        if (!delta.isNullOrEmpty()) {
-                            buffer.append(delta)
-                            _qaState.value = DocumentQaUiState.Streaming(buffer.toString())
-                        }
+                val answerText = try {
+                    runQa(buildQaPrompt(payload, historyContext, question))
+                } catch (e: Exception) {
+                    if (!isPdfInlineInvalidArgument(e, payload)) throw e
+                    Log.w(TAG, "PDF Q&A inlineData returned HTTP 400; retrying with extracted PDF text", e)
+                    val extracted = withContext(Dispatchers.IO) {
+                        DocumentAnalysisHelper.extractPdfTextBytesFallback(getApplication(), payload.geminiBytes)
                     }
-                    buffer.toString()
+                    if (extracted.isBlank()) throw e
+                    val updatedPayload = payload.copy(extractedText = extracted)
+                    _selectedDocument.value = updatedPayload
+                    runQa(buildQaPrompt(updatedPayload, historyContext, question, fallbackPdfText = extracted))
                 }
 
                 if (answerText.isNotBlank()) {
@@ -310,15 +368,37 @@ class DocumentAnalysisViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Document Q&A failed", e)
-                _qaState.value = DocumentQaUiState.Error(
-                    e.localizedMessage ?: "Impossible d'obtenir une réponse."
-                )
+                _qaState.value = DocumentQaUiState.Error(formatAiError(e))
             }
         }
     }
 
+    private fun formatAiError(e: Exception): String {
+        val raw = e.localizedMessage.orEmpty()
+        val lower = raw.lowercase()
+        return when {
+            "app check" in lower || "403" in lower ->
+                "Vérification App Check / Firebase refusée (403). Assurez-vous d'utiliser une version officielle signée et d'être connecté à internet. ($raw)"
+            "unknownhost" in lower || "unable to resolve host" in lower || "network" in lower || "failed to connect" in lower ->
+                "Connexion internet requise pour l'analyse IA. Vérifiez votre réseau puis réessayez."
+            raw.isNotBlank() -> raw
+            else -> "Erreur lors de l'analyse du document avec Gemini."
+        }
+    }
+
     private fun parseStructuredAnalysis(jsonString: String): DocumentAnalysisResult {
-        val obj = JSONObject(jsonString)
+        val trimmed = jsonString.trim()
+        val obj = try {
+            JSONObject(trimmed)
+        } catch (ex: JSONException) {
+            val start = trimmed.indexOf('{')
+            val end = trimmed.lastIndexOf('}')
+            if (start >= 0 && end > start) {
+                JSONObject(trimmed.substring(start, end + 1))
+            } else {
+                throw ex
+            }
+        }
         val docType = obj.optString("documentType", "Document").trim()
         val summary = obj.optString("summary", "").trim()
 
@@ -351,6 +431,10 @@ class DocumentAnalysisViewModel : ViewModel() {
                 val q = questionsArr.optString(i).trim()
                 if (q.isNotBlank()) suggestedQuestions.add(q)
             }
+        }
+
+        if (summary.isBlank() && keyPoints.isEmpty()) {
+            throw IllegalStateException("La réponse du modèle IA ne contient pas de résumé exploitable.")
         }
 
         return DocumentAnalysisResult(

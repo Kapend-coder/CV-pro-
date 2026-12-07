@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -21,6 +22,11 @@ class PreferencesManager(private val context: Context) {
         val KEY_IS_PREMIUM = booleanPreferencesKey("is_premium")
         val KEY_IS_PRO = booleanPreferencesKey("is_pro")
         val KEY_EXPIRATION_TIMESTAMP = longPreferencesKey("expiration_timestamp")
+        val KEY_GITHUB_REPO = stringPreferencesKey("github_repo")
+    }
+
+    val githubRepoFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[KEY_GITHUB_REPO].orEmpty()
     }
 
     val isPremiumFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -67,6 +73,12 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setPremium(isPremium: Boolean, isPro: Boolean) {
         setSubscription(isPro = isPro, durationDays = 30)
+    }
+
+    suspend fun setGithubRepo(repo: String) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_GITHUB_REPO] = repo.trim()
+        }
     }
 
     suspend fun resetStatus() {

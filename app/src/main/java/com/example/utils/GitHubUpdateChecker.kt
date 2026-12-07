@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 data class AppUpdateInfo(
     val latestVersion: String,
     val releaseUrl: String,
+    val apkDownloadUrl: String = "",
     val releaseNotes: String
 )
 
@@ -25,17 +26,34 @@ object GitHubUpdateChecker {
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(5, TimeUnit.SECONDS)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
             .build()
+    }
+
+    fun normalizeRepoInput(input: String): String {
+        var cleaned = input.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+        if (cleaned.startsWith("github.com/", ignoreCase = true)) {
+            cleaned = cleaned.substring("github.com/".length)
+        }
+        cleaned = cleaned.trim('/')
+        val segments = cleaned.split('/').filter { it.isNotBlank() }
+        if (segments.size < 2) return ""
+        val owner = segments[0].trim()
+        val repo = segments[1].trim().removeSuffix(".git")
+        if (owner.isBlank() || repo.isBlank()) return ""
+        return "$owner/$repo"
     }
 
     suspend fun checkForUpdate(
         repo: String = BuildConfig.GITHUB_REPO,
         currentVersion: String = BuildConfig.VERSION_NAME
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val cleanRepo = repo.trim()
-        if (cleanRepo.isBlank() || !cleanRepo.contains("/")) {
+        val cleanRepo = normalizeRepoInput(repo)
+        if (cleanRepo.isBlank()) {
             return@withContext UpdateCheckResult.NoRepoConfigured
         }
 
@@ -57,28 +75,55 @@ object GitHubUpdateChecker {
                     return@withContext UpdateCheckResult.OfflineOrError
                 }
 
-                val json = JSONObject(body)
-                val tagName = json.optString("tag_name", "").trim()
-                val latestVersion = normalizeVersion(tagName)
-                if (latestVersion.isBlank()) {
-                    return@withContext UpdateCheckResult.OfflineOrError
+                return@withContext parseReleaseJson(body, cleanRepo, currentVersion)
+            }
+        } catch (_: Exception) {
+            UpdateCheckResult.OfflineOrError
+        }
+    }
+
+    internal fun parseReleaseJson(
+        body: String,
+        cleanRepo: String,
+        currentVersion: String
+    ): UpdateCheckResult {
+        return try {
+            val json = JSONObject(body)
+            val tagName = json.optString("tag_name", "").trim()
+            val latestVersion = normalizeVersion(tagName)
+            if (latestVersion.isBlank()) {
+                return UpdateCheckResult.OfflineOrError
+            }
+
+            val htmlUrl = json.optString("html_url", "").trim()
+                .ifBlank { "https://github.com/$cleanRepo/releases/latest" }
+            val releaseNotes = json.optString("body", "").trim()
+
+            var apkDownloadUrl = ""
+            val assets = json.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name", "").trim()
+                    val downloadUrl = asset.optString("browser_download_url", "").trim()
+                    if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotBlank()) {
+                        apkDownloadUrl = downloadUrl
+                        break
+                    }
                 }
+            }
 
-                val htmlUrl = json.optString("html_url", "").trim()
-                    .ifBlank { "https://github.com/$cleanRepo/releases/latest" }
-                val releaseNotes = json.optString("body", "").trim()
-
-                return@withContext if (isNewerVersion(latestVersion, currentVersion)) {
-                    UpdateCheckResult.UpdateAvailable(
-                        AppUpdateInfo(
-                            latestVersion = latestVersion,
-                            releaseUrl = htmlUrl,
-                            releaseNotes = releaseNotes
-                        )
+            if (isNewerVersion(latestVersion, currentVersion)) {
+                UpdateCheckResult.UpdateAvailable(
+                    AppUpdateInfo(
+                        latestVersion = latestVersion,
+                        releaseUrl = htmlUrl,
+                        apkDownloadUrl = apkDownloadUrl,
+                        releaseNotes = releaseNotes
                     )
-                } else {
-                    UpdateCheckResult.UpToDate
-                }
+                )
+            } else {
+                UpdateCheckResult.UpToDate
             }
         } catch (_: Exception) {
             UpdateCheckResult.OfflineOrError

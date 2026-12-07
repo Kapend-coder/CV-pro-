@@ -16,8 +16,10 @@ android {
     applicationId = "com.arsenekapend.cvpro"
     minSdk = 24
     targetSdk = 34
-    versionCode = 1
-    versionName = "1.0"
+    val ciVersionCode = providers.gradleProperty("ciVersionCode").orNull?.toIntOrNull()
+    val ciVersionName = providers.gradleProperty("ciVersionName").orNull?.takeIf { it.isNotBlank() }
+    versionCode = ciVersionCode ?: 1
+    versionName = ciVersionName ?: "1.0"
 
     val githubRepo = providers.environmentVariable("GITHUB_REPOSITORY").orElse("").get()
     buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")

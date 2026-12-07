@@ -3,6 +3,9 @@ package com.example.utils
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.BufferedInputStream
@@ -26,7 +29,8 @@ data class PreparedDocumentPayload(
     val originalSizeBytes: Long,
     val geminiBytes: ByteArray,
     val geminiMimeType: String,
-    val previewSnippet: String
+    val previewSnippet: String,
+    val extractedText: String? = null
 )
 
 object DocumentAnalysisHelper {
@@ -34,12 +38,27 @@ object DocumentAnalysisHelper {
     private const val MAX_INLINE_PDF_BYTES = 18 * 1024 * 1024 // Keep base64 payload safely under 20MB
     private const val MAX_EXTRACTED_TEXT_CHARS = 180_000
 
+    @Volatile
+    private var pdfBoxInitialized = false
+
     fun prepareDocument(context: Context, uri: Uri): PreparedDocumentPayload {
         val fileName = queryDisplayName(context, uri)
         val mimeType = context.contentResolver.getType(uri)?.lowercase().orEmpty()
         val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalStateException("Impossible d'ouvrir le fichier sélectionné.")
 
+        return prepareDocumentFromBytes(
+            rawBytes = rawBytes,
+            fileName = fileName,
+            mimeType = mimeType
+        )
+    }
+
+    internal fun prepareDocumentFromBytes(
+        rawBytes: ByteArray,
+        fileName: String,
+        mimeType: String
+    ): PreparedDocumentPayload {
         if (rawBytes.isEmpty()) {
             throw IllegalArgumentException("Le fichier sélectionné est vide.")
         }
@@ -53,6 +72,8 @@ object DocumentAnalysisHelper {
         val isZipSignature = rawBytes.size >= 2 &&
             rawBytes[0] == 'P'.code.toByte() &&
             rawBytes[1] == 'K'.code.toByte()
+
+        val zipDetectedFormat = if (isZipSignature) detectOfficeFormatInZip(rawBytes) else null
 
         return when {
             isPdfSignature || mimeType.contains("pdf") || lowerName.endsWith(".pdf") -> {
@@ -68,11 +89,12 @@ object DocumentAnalysisHelper {
                     originalSizeBytes = rawBytes.size.toLong(),
                     geminiBytes = rawBytes,
                     geminiMimeType = "application/pdf",
-                    previewSnippet = "Document PDF prêt pour l'analyse multimodale directe (${formatSize(rawBytes.size.toLong())})."
+                    previewSnippet = "Document PDF prêt pour l'analyse (${formatSize(rawBytes.size.toLong())}).",
+                    extractedText = null
                 )
             }
 
-            mimeType.contains("wordprocessingml") || lowerName.endsWith(".docx") -> {
+            mimeType.contains("wordprocessingml") || lowerName.endsWith(".docx") || zipDetectedFormat == SupportedDocFormat.WORD -> {
                 if (!isZipSignature) {
                     throw IllegalArgumentException("Fichier Word (.docx) invalide ou corrompu.")
                 }
@@ -86,7 +108,7 @@ object DocumentAnalysisHelper {
                 )
             }
 
-            mimeType.contains("spreadsheetml") || lowerName.endsWith(".xlsx") -> {
+            mimeType.contains("spreadsheetml") || lowerName.endsWith(".xlsx") || zipDetectedFormat == SupportedDocFormat.EXCEL -> {
                 if (!isZipSignature) {
                     throw IllegalArgumentException("Fichier Excel (.xlsx) invalide ou corrompu.")
                 }
@@ -100,7 +122,7 @@ object DocumentAnalysisHelper {
                 )
             }
 
-            mimeType.contains("presentationml") || lowerName.endsWith(".pptx") -> {
+            mimeType.contains("presentationml") || lowerName.endsWith(".pptx") || zipDetectedFormat == SupportedDocFormat.POWERPOINT -> {
                 if (!isZipSignature) {
                     throw IllegalArgumentException("Fichier PowerPoint (.pptx) invalide ou corrompu.")
                 }
@@ -139,6 +161,42 @@ object DocumentAnalysisHelper {
         }
     }
 
+    private fun detectOfficeFormatInZip(zipBytes: ByteArray): SupportedDocFormat? {
+        return try {
+            ZipInputStream(BufferedInputStream(ByteArrayInputStream(zipBytes))).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val name = entry.name.lowercase()
+                    when {
+                        name == "word/document.xml" -> return SupportedDocFormat.WORD
+                        name == "xl/workbook.xml" || name.startsWith("xl/worksheets/") -> return SupportedDocFormat.EXCEL
+                        name == "ppt/presentation.xml" || name.startsWith("ppt/slides/") -> return SupportedDocFormat.POWERPOINT
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun extractPdfTextBytesFallback(context: Context, bytes: ByteArray): String {
+        if (!pdfBoxInitialized) {
+            PDFBoxResourceLoader.init(context.applicationContext)
+            pdfBoxInitialized = true
+        }
+        val text = PDDocument.load(ByteArrayInputStream(bytes)).use { document ->
+            PDFTextStripper().apply { sortByPosition = true }.getText(document)
+        }.trim()
+        return if (text.length > MAX_EXTRACTED_TEXT_CHARS) {
+            text.take(MAX_EXTRACTED_TEXT_CHARS)
+        } else {
+            text
+        }
+    }
+
     private fun buildTextPayload(
         fileName: String,
         format: SupportedDocFormat,
@@ -163,7 +221,8 @@ object DocumentAnalysisHelper {
             originalSizeBytes = originalSize,
             geminiBytes = textBytes,
             geminiMimeType = "text/plain",
-            previewSnippet = capped.lines().filter { it.isNotBlank() }.take(4).joinToString(" • ").take(180)
+            previewSnippet = capped.lines().filter { it.isNotBlank() }.take(4).joinToString(" • ").take(180),
+            extractedText = capped
         )
     }
 
