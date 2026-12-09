@@ -6,6 +6,8 @@ import com.example.data.CVEntity
 import com.example.data.CVJsonHelper
 import com.example.ui.theme.CVLayoutStyle
 import com.example.ui.theme.CVModelRegistry
+import com.example.utils.BackupManager
+import com.example.utils.BackupPayload
 import com.example.utils.CVDocumentImporter
 import com.example.utils.DocumentAnalysisHelper
 import com.example.utils.GitHubUpdateChecker
@@ -13,6 +15,7 @@ import com.example.utils.SupportedDocFormat
 import com.example.utils.UpdateCheckResult
 import com.example.utils.WordGenerator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -270,5 +273,63 @@ class ExampleRobolectricTest {
     assertEquals(SupportedDocFormat.EXCEL, payload.format)
     assertNotNull(payload.extractedText)
     assertTrue(payload.extractedText!!.contains("2026"))
+  }
+
+  @Test
+  fun `backup round-trip restores CV letter and valid active subscription`() {
+    val futureExpiry = System.currentTimeMillis() + 15L * 24 * 60 * 60 * 1000L
+    val source = BackupPayload(
+      cv = CVEntity(
+        nom = "Arsène Kapend",
+        titre = "Ingénieur Logiciel",
+        email = "arsenekapendakalend@gmail.com",
+        selectedModelId = 5
+      ),
+      entrepriseCible = "Kamoa Copper",
+      posteVise = "Développeur Senior",
+      villeLettre = "Kolwezi",
+      lettreTexte = "Contenu lettre test",
+      isPremium = true,
+      isPro = true,
+      expirationTimestamp = futureExpiry
+    )
+
+    val json = BackupManager.serializeBackup(source)
+    val (restored, subValid) = BackupManager.parseBackup(json, CVEntity())
+
+    assertTrue(subValid)
+    assertTrue(restored.isPremium)
+    assertTrue(restored.isPro)
+    assertEquals(futureExpiry, restored.expirationTimestamp)
+    assertEquals("Arsène Kapend", restored.cv.nom)
+    assertEquals(5, restored.cv.selectedModelId)
+    assertEquals("Kamoa Copper", restored.entrepriseCible)
+  }
+
+  @Test
+  fun `backup rejects tampered subscription signature while restoring CV`() {
+    val futureExpiry = System.currentTimeMillis() + 15L * 24 * 60 * 60 * 1000L
+    val freeBackup = BackupManager.serializeBackup(
+      BackupPayload(
+        cv = CVEntity(nom = "Test User", email = "test@exemple.cd"),
+        entrepriseCible = "Entreprise",
+        posteVise = "Poste",
+        villeLettre = "Kolwezi",
+        lettreTexte = "Lettre",
+        isPremium = false,
+        isPro = false,
+        expirationTimestamp = 0L
+      )
+    )
+    val tampered = freeBackup
+      .replace("\"isPremium\": false", "\"isPremium\": true")
+      .replace("\"isPro\": false", "\"isPro\": true")
+      .replace("\"expirationTimestamp\": 0", "\"expirationTimestamp\": $futureExpiry")
+
+    val (restored, subValid) = BackupManager.parseBackup(tampered, CVEntity())
+    assertFalse(subValid)
+    assertFalse(restored.isPremium)
+    assertFalse(restored.isPro)
+    assertEquals("Test User", restored.cv.nom)
   }
 }

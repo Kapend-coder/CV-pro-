@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -81,6 +85,51 @@ fun AboutScreen(
     val context = LocalContext.current
     val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsState()
     var availableUpdateDialog by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.exportBackupToUri(context, uri) { result ->
+                result.onSuccess {
+                    Toast.makeText(
+                        context,
+                        "Sauvegarde enregistrée ! Vous pourrez la restaurer à tout moment.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.localizedMessage ?: "Échec de la sauvegarde.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.importBackupFromUri(context, uri) { result ->
+                result.onSuccess { res ->
+                    val msg = if (res.subscriptionRestored) {
+                        "Sauvegarde restaurée : CV, lettre et abonnement actif (${res.remainingDays} j) récupérés !"
+                    } else {
+                        "Sauvegarde restaurée : CV et lettre récupérés !"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.localizedMessage ?: "Fichier de sauvegarde invalide.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
 
     fun openWhatsApp() {
         try {
@@ -335,6 +384,50 @@ fun AboutScreen(
                         Icon(imageVector = Icons.Default.SystemUpdate, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Vérifier les mises à jour", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Sauvegarde & Restauration (CV + Lettre + Abonnement)
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Sauvegarde & Restauration",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryBlue
+                    )
+                    Text(
+                        text = "Sauvegardez vos CV, lettres et votre abonnement actif dans un fichier avant de réinstaller l'APK ou de changer de téléphone.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF475569),
+                        lineHeight = 17.sp
+                    )
+                    OutlinedButton(
+                        onClick = { exportBackupLauncher.launch("CVPro_Sauvegarde.json") },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("btn_backup_export")
+                    ) {
+                        Icon(imageVector = Icons.Default.Save, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sauvegarder mes données", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { importBackupLauncher.launch(arrayOf("*/*")) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("btn_backup_import")
+                    ) {
+                        Icon(imageVector = Icons.Default.Restore, contentDescription = null, tint = SecondaryBlue, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Restaurer une sauvegarde", color = SecondaryBlue, fontWeight = FontWeight.Bold)
                     }
                 }
             }

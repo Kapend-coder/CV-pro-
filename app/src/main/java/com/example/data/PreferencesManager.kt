@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -78,6 +79,22 @@ class PreferencesManager(private val context: Context) {
     suspend fun setGithubRepo(repo: String) {
         context.dataStore.edit { preferences ->
             preferences[KEY_GITHUB_REPO] = repo.trim()
+        }
+    }
+
+    suspend fun getSubscriptionSnapshot(): Triple<Boolean, Boolean, Long> {
+        val prefs = context.dataStore.data.first()
+        val isPrem = prefs[KEY_IS_PREMIUM] ?: false
+        val isPro = prefs[KEY_IS_PRO] ?: false
+        val expiry = prefs[KEY_EXPIRATION_TIMESTAMP] ?: 0L
+        return Triple(isPrem, isPro, expiry)
+    }
+
+    suspend fun restoreSubscription(isPremium: Boolean, isPro: Boolean, expirationTimestamp: Long) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_IS_PREMIUM] = isPremium
+            preferences[KEY_IS_PRO] = isPro
+            preferences[KEY_EXPIRATION_TIMESTAMP] = expirationTimestamp
         }
     }
 

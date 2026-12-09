@@ -14,6 +14,9 @@ import com.example.data.FormationItem
 import com.example.data.PreferencesManager
 import com.example.ui.theme.CVLayoutStyle
 import com.example.utils.AppUpdateInfo
+import com.example.utils.BackupManager
+import com.example.utils.BackupPayload
+import com.example.utils.BackupRestoreResult
 import com.example.utils.CVDocumentImporter
 import com.example.utils.GitHubUpdateChecker
 import com.example.utils.ImportedCVResult
@@ -151,7 +154,7 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkUpdatesIfNeeded() {
         val now = System.currentTimeMillis()
-        if (_isCheckingUpdates.value || now - lastAutoCheckMs < 30 * 60 * 1000L) return
+        if (_isCheckingUpdates.value || now - lastAutoCheckMs < 5 * 60 * 1000L) return
         viewModelScope.launch {
             val savedRepo = prefs.githubRepoFlow.first()
             val effectiveRepo = GitHubUpdateChecker.normalizeRepoInput(BuildConfig.GITHUB_REPO)
@@ -406,6 +409,84 @@ ${cv.nom.ifBlank { "Le Candidat" }}"""
             }
         } else {
             onResult(CodeValidationResult.Error("Code invalide. Vérifiez votre saisie ou contactez Arsène Kapend sur WhatsApp au +243 977 811 446."))
+        }
+    }
+
+    fun exportBackupToUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val (isPrem, isProVal, expiry) = prefs.getSubscriptionSnapshot()
+                val payload = BackupPayload(
+                    cv = _cvState.value,
+                    entrepriseCible = _entrepriseCible.value,
+                    posteVise = _posteVisé.value,
+                    villeLettre = _villeLettre.value,
+                    lettreTexte = _lettreTexte.value,
+                    isPremium = isPrem,
+                    isPro = isProVal,
+                    expirationTimestamp = expiry
+                )
+                withContext(Dispatchers.IO) {
+                    val json = BackupManager.serializeBackup(payload)
+                    BackupManager.writeBackupToUri(context, uri, json)
+                }
+                onResult(Result.success(Unit))
+            } catch (e: Exception) {
+                onResult(Result.failure(e))
+            }
+        }
+    }
+
+    fun importBackupFromUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Result<BackupRestoreResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val existing = _cvState.value
+                val (payload, subRestored) = withContext(Dispatchers.IO) {
+                    val raw = BackupManager.readBackupFromUri(context, uri)
+                    BackupManager.parseBackup(raw, existing)
+                }
+                withContext(Dispatchers.IO) {
+                    cvDao.insertOrUpdate(payload.cv)
+                }
+                _cvState.value = payload.cv
+                if (payload.entrepriseCible.isNotBlank()) _entrepriseCible.value = payload.entrepriseCible
+                if (payload.posteVise.isNotBlank()) _posteVisé.value = payload.posteVise
+                if (payload.villeLettre.isNotBlank()) _villeLettre.value = payload.villeLettre
+                if (payload.lettreTexte.isNotBlank()) _lettreTexte.value = payload.lettreTexte
+
+                var remDays = 0
+                if (subRestored) {
+                    prefs.restoreSubscription(
+                        isPremium = payload.isPremium,
+                        isPro = payload.isPro,
+                        expirationTimestamp = payload.expirationTimestamp
+                    )
+                    if (payload.expirationTimestamp > System.currentTimeMillis()) {
+                        val diff = payload.expirationTimestamp - System.currentTimeMillis()
+                        remDays = ((diff / (1000L * 60 * 60 * 24)).toInt() + 1).coerceAtLeast(1)
+                    }
+                }
+
+                onResult(
+                    Result.success(
+                        BackupRestoreResult(
+                            cvRestored = true,
+                            subscriptionRestored = subRestored,
+                            remainingDays = remDays
+                        )
+                    )
+                )
+            } catch (e: Exception) {
+                onResult(Result.failure(e))
+            }
         }
     }
 }

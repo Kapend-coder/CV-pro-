@@ -9,7 +9,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.utils.DocumentAnalysisHelper
 import com.example.utils.PreparedDocumentPayload
 import com.example.utils.SupportedDocFormat
+import com.example.utils.configureAppCheck
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -254,8 +256,21 @@ class DocumentAnalysisViewModel(application: Application) : AndroidViewModel(app
         return e is ServerException && ("400" in msg || "invalid" in msg || "mime" in msg || "pdf" in msg)
     }
 
+    private fun ensureFirebaseReady() {
+        val appContext = getApplication<Application>()
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            configureAppCheck(appContext, null)
+        }
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            throw IllegalStateException(
+                "Configuration Firebase absente dans cet APK (fichier google-services.json manquant à la compilation). Veuillez réinstaller la version mise à jour."
+            )
+        }
+    }
+
     private suspend fun analyzeSelectedDocumentInternal(payload: PreparedDocumentPayload) {
         try {
+            ensureFirebaseReady()
             suspend fun runStructured(prompt: Content): String {
                 return runWithFallback(
                     primary = primaryStructuredModel,
@@ -315,6 +330,7 @@ class DocumentAnalysisViewModel(application: Application) : AndroidViewModel(app
 
         viewModelScope.launch {
             try {
+                ensureFirebaseReady()
                 val historyContext = if (priorHistory.isNotEmpty()) {
                     priorHistory.takeLast(6).joinToString("\n") { msg ->
                         val role = if (msg.isUser) "Utilisateur" else "Assistant"
@@ -377,6 +393,8 @@ class DocumentAnalysisViewModel(application: Application) : AndroidViewModel(app
         val raw = e.localizedMessage.orEmpty()
         val lower = raw.lowercase()
         return when {
+            "default firebaseapp is not initialized" in lower ->
+                "Configuration Firebase absente dans cet APK. Réinstallez ou mettez à jour avec la dernière build."
             "app check" in lower || "403" in lower ->
                 "Vérification App Check / Firebase refusée (403). Assurez-vous d'utiliser une version officielle signée et d'être connecté à internet. ($raw)"
             "unknownhost" in lower || "unable to resolve host" in lower || "network" in lower || "failed to connect" in lower ->
