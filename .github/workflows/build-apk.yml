@@ -45,8 +45,11 @@ jobs:
 
       - name: Vérifier la configuration Firebase
         run: |
+          if [ ! -f app/google-services.json ] && [ -f google-services.json ]; then
+            cp google-services.json app/google-services.json
+          fi
           if [ ! -f app/google-services.json ]; then
-            echo "::error::Fichier app/google-services.json introuvable ! Ajoutez-le pour activer l'analyseur IA."
+            echo "::error::Fichier app/google-services.json introuvable sur GitHub ! Poussez le dossier app/ complet depuis AI Studio (incluant app/google-services.json) vers votre dépôt GitHub."
             exit 1
           fi
 

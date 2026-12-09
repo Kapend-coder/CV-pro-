@@ -63,6 +63,7 @@ object BackupManager {
             put("formationsJson", cv.formationsJson)
             put("competencesJson", cv.competencesJson)
             put("languesJson", cv.languesJson)
+            put("certificationsJson", cv.certificationsJson)
             put("selectedModelId", cv.selectedModelId)
         }
 
@@ -114,6 +115,7 @@ object BackupManager {
             formationsJson = cvObj.optString("formationsJson", existingCv.formationsJson),
             competencesJson = cvObj.optString("competencesJson", existingCv.competencesJson),
             languesJson = cvObj.optString("languesJson", existingCv.languesJson),
+            certificationsJson = cvObj.optString("certificationsJson", existingCv.certificationsJson),
             selectedModelId = cvObj.optInt("selectedModelId", existingCv.selectedModelId)
         )
 

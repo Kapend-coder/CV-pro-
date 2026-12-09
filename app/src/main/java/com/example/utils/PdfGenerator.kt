@@ -99,27 +99,45 @@ object PdfGenerator {
         paint.style = Paint.Style.FILL
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), PAGE_HEIGHT.toFloat(), paint)
 
-        // Header band
-        paint.color = primaryColor
-        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 95f, paint)
-
-        // Header accent stripe
-        paint.color = accentColor
-        canvas.drawRect(0f, 92f, PAGE_WIDTH.toFloat(), 95f, paint)
-
-        // Header: User Name
-        paint.color = white
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paint.textSize = 20f
         val cleanNom = cv.nom.ifBlank { "CANDIDAT" }
-        canvas.drawText(cleanNom.uppercase(), 40f, 42f, paint)
+        val subHeader = listOf(cv.tel, cv.email, cv.adresse)
+            .filter { it.isNotBlank() }
+            .joinToString("  •  ")
 
-        // Header: Contact in one line
-        paint.color = Color.rgb(220, 235, 255)
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.textSize = 9.5f
-        val subHeader = "${cv.tel}  •  ${cv.email}  •  ${cv.adresse}"
-        canvas.drawText(subHeader, 40f, 68f, paint)
+        if (theme.layoutStyle == CVLayoutStyle.CONGOLESE_CLASSIC) {
+            paint.color = primaryColor
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            paint.textSize = 19f
+            canvas.drawText(cleanNom.uppercase(), 45f, 48f, paint)
+
+            if (subHeader.isNotBlank()) {
+                paint.color = Color.rgb(51, 65, 85)
+                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                paint.textSize = 9.5f
+                canvas.drawText(subHeader, 45f, 68f, paint)
+            }
+            paint.color = primaryColor
+            paint.strokeWidth = 1.5f
+            canvas.drawLine(45f, 82f, PAGE_WIDTH - 45f, 82f, paint)
+        } else {
+            paint.color = primaryColor
+            canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 95f, paint)
+
+            paint.color = accentColor
+            canvas.drawRect(0f, 92f, PAGE_WIDTH.toFloat(), 95f, paint)
+
+            paint.color = white
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            paint.textSize = 20f
+            canvas.drawText(cleanNom.uppercase(), 40f, 42f, paint)
+
+            if (subHeader.isNotBlank()) {
+                paint.color = Color.rgb(220, 235, 255)
+                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                paint.textSize = 9.5f
+                canvas.drawText(subHeader, 40f, 68f, paint)
+            }
+        }
 
         // Letter Body Content
         var currY = 135f

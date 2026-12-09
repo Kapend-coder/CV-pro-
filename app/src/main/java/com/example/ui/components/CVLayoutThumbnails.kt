@@ -30,11 +30,56 @@ fun CVLayoutMiniThumbnail(
     modifier: Modifier = Modifier
 ) {
     when (theme.layoutStyle) {
+        CVLayoutStyle.CONGOLESE_CLASSIC -> CongoleseClassicThumbnail(theme, modifier)
         CVLayoutStyle.SIDEBAR_LEFT -> SidebarLeftThumbnail(theme, modifier)
         CVLayoutStyle.TOP_BANNER_TWO_COLUMN -> TopBannerThumbnail(theme, modifier)
         CVLayoutStyle.ATS_SINGLE_COLUMN -> AtsSingleColumnThumbnail(theme, modifier)
         CVLayoutStyle.SIDEBAR_RIGHT_EDITORIAL -> SidebarRightThumbnail(theme, modifier)
         CVLayoutStyle.EUROPASS_STRUCTURED -> EuropassThumbnail(theme, modifier)
+    }
+}
+
+@Composable
+private fun CongoleseClassicThumbnail(theme: CVModelTheme, modifier: Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.White)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            MiniBar(0.55f, theme.primaryCompose, 5)
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+
+        // I. IDENTITES
+        MiniBar(0.36f, theme.primaryCompose, 3)
+        Box(modifier = Modifier.fillMaxWidth(0.36f).height(0.8.dp).background(theme.primaryCompose))
+        repeat(4) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                MiniBar(0.35f, Color(0xFF475569), 2)
+                MiniBar(0.6f, Color(0xFF94A3B8), 2)
+            }
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+
+        // II. ETUDES FAITES
+        MiniBar(0.42f, theme.primaryCompose, 3)
+        Box(modifier = Modifier.fillMaxWidth(0.42f).height(0.8.dp).background(theme.primaryCompose))
+        MiniBar(0.92f, Color(0xFF334155), 2)
+        MiniBar(0.8f, Color(0xFFCBD5E1), 2)
+        Spacer(modifier = Modifier.height(3.dp))
+
+        // III. EXPERIENCES
+        MiniBar(0.55f, theme.primaryCompose, 3)
+        Box(modifier = Modifier.fillMaxWidth(0.55f).height(0.8.dp).background(theme.primaryCompose))
+        MiniBar(0.95f, Color(0xFF334155), 2)
+        MiniBar(0.88f, Color(0xFFCBD5E1), 2)
+        MiniBar(0.76f, Color(0xFFCBD5E1), 2)
     }
 }
 
@@ -68,16 +113,20 @@ private fun SidebarLeftThumbnail(theme: CVModelTheme, modifier: Modifier) {
                 .background(Color.White)
                 .padding(6.dp)
         ) {
-            Box(modifier = Modifier.fillMaxWidth().height(18.dp).background(theme.primaryCompose))
+            MiniBar(0.78f, theme.primaryCompose, 5)
+            Spacer(modifier = Modifier.height(3.dp))
+            MiniBar(0.55f, theme.secondaryCompose, 3)
+            Spacer(modifier = Modifier.height(4.dp))
+            Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(theme.accentCompose))
             Spacer(modifier = Modifier.height(6.dp))
-            MiniBar(0.9f, theme.secondaryCompose, 4)
-            Spacer(modifier = Modifier.height(4.dp))
+            MiniBar(0.9f, theme.secondaryCompose, 3)
+            Spacer(modifier = Modifier.height(3.dp))
             MiniBar(0.7f, Color(0xFFCBD5E1))
-            Spacer(modifier = Modifier.height(8.dp))
-            MiniBar(0.85f, theme.secondaryCompose, 4)
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            MiniBar(0.85f, theme.secondaryCompose, 3)
+            Spacer(modifier = Modifier.height(3.dp))
             MiniBar(0.6f, Color(0xFFCBD5E1))
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             MiniBar(0.75f, Color(0xFFCBD5E1))
         }
     }
@@ -104,7 +153,7 @@ private fun TopBannerThumbnail(theme: CVModelTheme, modifier: Modifier) {
                 MiniBar(0.6f, theme.sidebarAccentCompose, 3)
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(theme.accentCompose))
+        Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(theme.accentCompose))
         Row(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
@@ -211,7 +260,7 @@ private fun SidebarRightThumbnail(theme: CVModelTheme, modifier: Modifier) {
                 modifier = Modifier
                     .weight(0.36f)
                     .fillMaxHeight()
-                    .background(theme.primaryCompose.copy(alpha = 0.1f))
+                    .background(theme.primaryCompose.copy(alpha = 0.08f))
                     .padding(5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)

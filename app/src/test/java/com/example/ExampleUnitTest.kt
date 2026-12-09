@@ -69,14 +69,19 @@ class ExampleUnitTest {
 
     @Test
     fun testStructuredCVDataAndLayoutStyles() {
+        val blank = StructuredCVData.fromEntity(CVEntity())
+        assertTrue(blank.isCompletelyEmpty)
+        assertTrue(blank.experiences.isEmpty())
+        assertTrue(blank.formations.isEmpty())
+        assertTrue(blank.skills.isEmpty())
+        assertTrue(blank.languages.isEmpty())
+
         val structured = StructuredCVData.fromEntity(
             CVEntity(nom = "Jean Kabongo", titre = "Ingénieur Civil", email = "jean@exemple.cd")
         )
         assertEquals("Jean Kabongo", structured.fullName)
         assertEquals("JK", structured.initials)
-        assertTrue(structured.experiences.isNotEmpty())
-        assertTrue(structured.formations.isNotEmpty())
-        assertTrue(structured.skills.isNotEmpty())
-        assertEquals(5, CVLayoutStyle.entries.size)
+        assertFalse(structured.isCompletelyEmpty)
+        assertEquals(6, CVLayoutStyle.entries.size)
     }
 }

@@ -18,75 +18,143 @@ object WordGenerator {
         isPro: Boolean
     ): String {
         val cleanNom = cv.nom.ifBlank { "VOTRE NOM" }
-        val cleanTitre = cv.titre.ifBlank { "Poste recherché" }
+        val cleanTitre = cv.titre.trim()
+        val extras = CVJsonHelper.parseExtras(cv.certificationsJson)
+        val theme = com.example.ui.theme.CVModelRegistry.getTheme(cv.selectedModelId)
+        val isCongolese = theme.layoutStyle == com.example.ui.theme.CVLayoutStyle.CONGOLESE_CLASSIC
 
         val sb = StringBuilder()
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
         sb.append("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n")
         sb.append("<w:body>\n")
 
-        // Title / Header
-        sb.append(createHeadingParagraph(cleanNom.uppercase(), "0A3D62", 36, true, "center"))
-        sb.append(createParagraph(cleanTitre, "0052CC", 24, true, false, "center"))
-        sb.append(createParagraph("${cv.tel}  |  ${cv.email}  |  ${cv.adresse}", "64748B", 18, false, false, "center"))
-        sb.append(createDivider())
+        if (isCongolese) {
+            sb.append(createHeadingParagraph("CURRICULUM VITAE", "0B5588", 34, true, "center"))
+            if (cleanTitre.isNotBlank()) {
+                sb.append(createParagraph(cleanTitre, "334155", 20, false, false, "center"))
+            }
+        } else {
+            sb.append(createHeadingParagraph(cleanNom.uppercase(), "0F3554", 36, true, "center"))
+            if (cleanTitre.isNotBlank()) {
+                sb.append(createParagraph(cleanTitre, "1D4E89", 24, true, false, "center"))
+            }
+            val contactLine = listOf(cv.tel, cv.email, cv.adresse).filter { it.isNotBlank() }.joinToString("  |  ")
+            if (contactLine.isNotBlank()) {
+                sb.append(createParagraph(contactLine, "475569", 18, false, false, "center"))
+            }
+            sb.append(createDivider())
+        }
 
-        // Watermark if not premium/pro
         if (!isPremium && !isPro) {
             sb.append(createParagraph("[ Généré avec CV Pro - Version Gratuite - Abonnez-vous pour enlever ce filigrane ]", "999999", 16, true, true, "center"))
         }
 
-        // Section: Profil
-        sb.append(createSectionHeading("PROFIL PROFESSIONNEL"))
-        sb.append(createParagraph(cv.profil.ifBlank { "Professionnel dynamique et motivé." }, "1E293B", 20, false, false, "left"))
-        sb.append(createDivider())
-
-        // Section: Compétences
-        sb.append(createSectionHeading("COMPÉTENCES CLÉS"))
-        val defaultComps = listOf("Développement Mobile", "Gestion de Stock", "Bases de données SQL", "Maintenance Système", "Travail en équipe", "Rigueur & Méthode")
-        val skills = CVJsonHelper.parseStringList(cv.competencesJson, defaultComps)
-        for (skill in skills) {
-            sb.append(createBulletParagraph(skill))
+        var romanIdx = 0
+        val romans = listOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII")
+        fun headingTitle(base: String): String {
+            return if (isCongolese) {
+                val r = romans.getOrElse(romanIdx) { "${romanIdx + 1}" }
+                romanIdx++
+                "$r. $base"
+            } else base
         }
-        sb.append(createDivider())
 
-        // Section: Expériences
-        sb.append(createSectionHeading("EXPÉRIENCES PROFESSIONNELLES"))
-        val exps = CVJsonHelper.parseExperiences(cv.experiencesJson)
-        for (exp in exps) {
-            sb.append(createParagraph("${exp.poste} — ${exp.entreprise} (${exp.ville})", "0A3D62", 22, true, false, "left"))
-            sb.append(createParagraph("Période : ${exp.dateDebutFin}", "0052CC", 18, false, true, "left"))
-            if (exp.description.isNotBlank()) {
-                val lines = exp.description.split("\n")
-                for (line in lines) {
-                    if (line.isNotBlank()) {
-                        sb.append(createBulletParagraph(line.trim()))
-                    }
+        if (isCongolese) {
+            val idRows = buildList {
+                if (cv.nom.isNotBlank()) add("Nom complet" to cv.nom)
+                if (extras.sexe.isNotBlank()) add("Sexe" to extras.sexe)
+                if (cv.dateNaissance.isNotBlank()) add("Lieu / Date de naissance" to cv.dateNaissance)
+                if (extras.etatCivil.isNotBlank()) add("État - civil" to extras.etatCivil)
+                if (extras.province.isNotBlank()) add("Province d'origine" to extras.province)
+                if (extras.nationalite.isNotBlank()) add("Nationalité" to extras.nationalite)
+                if (cv.adresse.isNotBlank()) add("Adresse" to cv.adresse)
+                if (cv.tel.isNotBlank()) add("Téléphone" to cv.tel)
+                if (cv.email.isNotBlank()) add("E-mail" to cv.email)
+            }
+            if (idRows.isNotEmpty()) {
+                sb.append(createSectionHeading(headingTitle("IDENTITÉS")))
+                idRows.forEach { (k, v) ->
+                    sb.append(createParagraph("$k : $v", "111827", 20, false, false, "left"))
                 }
             }
-            sb.append(createSpacing())
         }
-        sb.append(createDivider())
 
-        // Section: Formations
-        sb.append(createSectionHeading("FORMATIONS & DIPLÔMES"))
+        if (cv.profil.isNotBlank()) {
+            sb.append(createSectionHeading(headingTitle(if (isCongolese) "PROFIL" else "PROFIL PROFESSIONNEL")))
+            sb.append(createParagraph(cv.profil, "111827", 20, false, false, "left"))
+            if (!isCongolese) sb.append(createDivider())
+        }
+
         val forms = CVJsonHelper.parseFormations(cv.formationsJson)
-        for (f in forms) {
-            sb.append(createParagraph("${f.diplome} — ${f.ecole}", "0A3D62", 22, true, false, "left"))
-            sb.append(createParagraph("Année : ${f.annee}", "0052CC", 18, false, true, "left"))
-            if (f.description.isNotBlank()) {
-                sb.append(createParagraph(f.description, "64748B", 18, false, false, "left"))
-            }
-            sb.append(createSpacing())
-        }
-        sb.append(createDivider())
+        val exps = CVJsonHelper.parseExperiences(cv.experiencesJson)
+        val skills = CVJsonHelper.parseStringList(cv.competencesJson, emptyList())
+        val langs = CVJsonHelper.parseStringList(cv.languesJson, emptyList())
 
-        // Section: Langues
-        sb.append(createSectionHeading("LANGUES MAÎTRISÉES"))
-        val defaultLang = listOf("Français (Courant)", "Swahili (Langue maternelle)", "Anglais (Professionnel)")
-        val langs = CVJsonHelper.parseStringList(cv.languesJson, defaultLang)
-        for (lang in langs) {
-            sb.append(createBulletParagraph(lang))
+        if (forms.isNotEmpty() && isCongolese) {
+            sb.append(createSectionHeading(headingTitle("ÉTUDES FAITES")))
+            for (f in forms) {
+                val hdr = listOf(f.diplome, f.ecole).filter { it.isNotBlank() }.joinToString(" — ")
+                if (hdr.isNotBlank()) sb.append(createParagraph(hdr, "111827", 21, true, false, "left"))
+                if (f.annee.isNotBlank()) sb.append(createParagraph("Année : ${f.annee}", "334155", 18, false, true, "left"))
+                if (f.description.isNotBlank()) sb.append(createParagraph(f.description, "334155", 18, false, false, "left"))
+            }
+        }
+
+        if (exps.isNotEmpty()) {
+            sb.append(createSectionHeading(headingTitle("EXPÉRIENCES PROFESSIONNELLES")))
+            for (exp in exps) {
+                val place = listOf(exp.entreprise, exp.ville).filter { it.isNotBlank() }.joinToString(", ")
+                val header = listOf(exp.poste, place).filter { it.isNotBlank() }.joinToString(" — ")
+                if (header.isNotBlank()) sb.append(createParagraph(header, "111827", 21, true, false, "left"))
+                if (exp.dateDebutFin.isNotBlank()) sb.append(createParagraph("Période : ${exp.dateDebutFin}", "334155", 18, false, true, "left"))
+                if (exp.description.isNotBlank()) {
+                    for (line in exp.description.split("\n")) {
+                        if (line.isNotBlank()) sb.append(createBulletParagraph(line.trim()))
+                    }
+                }
+                sb.append(createSpacing())
+            }
+            if (!isCongolese) sb.append(createDivider())
+        }
+
+        if (forms.isNotEmpty() && !isCongolese) {
+            sb.append(createSectionHeading(headingTitle("FORMATIONS & DIPLÔMES")))
+            for (f in forms) {
+                val hdr = listOf(f.diplome, f.ecole).filter { it.isNotBlank() }.joinToString(" — ")
+                if (hdr.isNotBlank()) sb.append(createParagraph(hdr, "111827", 21, true, false, "left"))
+                if (f.annee.isNotBlank()) sb.append(createParagraph("Année : ${f.annee}", "334155", 18, false, true, "left"))
+                if (f.description.isNotBlank()) sb.append(createParagraph(f.description, "475569", 18, false, false, "left"))
+                sb.append(createSpacing())
+            }
+            sb.append(createDivider())
+        }
+
+        if (skills.isNotEmpty()) {
+            sb.append(createSectionHeading(headingTitle(if (isCongolese) "AUTRES CONNAISSANCES" else "COMPÉTENCES CLÉS")))
+            for (skill in skills) {
+                sb.append(createBulletParagraph(skill))
+            }
+            if (!isCongolese) sb.append(createDivider())
+        }
+
+        if (extras.references.isNotEmpty()) {
+            sb.append(createSectionHeading(headingTitle("PERSONNES DE RÉFÉRENCES")))
+            for (ref in extras.references) {
+                sb.append(createBulletParagraph(ref))
+            }
+        }
+
+        if (langs.isNotEmpty()) {
+            sb.append(createSectionHeading(headingTitle(if (isCongolese) "LANGUES" else "LANGUES MAÎTRISÉES")))
+            for (lang in langs) {
+                sb.append(createBulletParagraph(lang))
+            }
+        }
+
+        if (isCongolese && cv.nom.isNotBlank()) {
+            sb.append(createSpacing())
+            sb.append(createParagraph("Je certifie sur mon honneur que les renseignements fournis ci-haut sont sincères et dignes de confiance.", "111827", 19, false, false, "left"))
+            sb.append(createParagraph(cv.nom, "111827", 20, true, false, "right"))
         }
 
         sb.append("</w:body>\n")
@@ -217,14 +285,14 @@ object WordGenerator {
 
     private fun createBulletParagraph(text: String): String {
         return "<w:p><w:pPr><w:pStyle w:val=\"ListParagraph\"/><w:spacing w:before=\"20\" w:after=\"20\"/><w:ind w:left=\"360\"/></w:pPr>" +
-                "<w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:color w:val=\"FF7A00\"/><w:sz w:val=\"20\"/></w:rPr>" +
+                "<w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:color w:val=\"0B5588\"/><w:sz w:val=\"20\"/></w:rPr>" +
                 "<w:t>• </w:t></w:r>" +
-                "<w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:color w:val=\"334155\"/><w:sz w:val=\"20\"/></w:rPr>" +
+                "<w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:color w:val=\"111827\"/><w:sz w:val=\"20\"/></w:rPr>" +
                 "<w:t xml:space=\"preserve\">${escapeXml(text)}</w:t></w:r></w:p>\n"
     }
 
     private fun createDivider(): String {
-        return "<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"12\" w:space=\"4\" w:color=\"0052CC\"/></w:pBdr></w:pPr></w:p>\n"
+        return "<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"8\" w:space=\"4\" w:color=\"CBD5E1\"/></w:pBdr></w:pPr></w:p>\n"
     }
 
     private fun createSpacing(): String {

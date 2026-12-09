@@ -392,36 +392,71 @@ fun LettreScreen(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     val modelTheme = com.example.ui.theme.CVModelRegistry.getTheme(cv.selectedModelId)
-                    // Header band matching selected model
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(modelTheme.primaryCompose)
-                            .padding(18.dp)
-                    ) {
-                        Column {
+                    val contactSummary = listOf(cv.tel, cv.email, cv.adresse)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • ")
+                    val isCongolese = modelTheme.layoutStyle == com.example.ui.theme.CVLayoutStyle.CONGOLESE_CLASSIC
+
+                    if (isCongolese) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color.White)
+                                .padding(horizontal = 20.dp, vertical = 16.dp)
+                        ) {
                             Text(
                                 text = cv.nom.ifBlank { "VOTRE NOM" }.uppercase(),
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = modelTheme.primaryCompose
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${cv.tel} • ${cv.email} • ${cv.adresse}",
-                                fontSize = 11.sp,
-                                color = Color(0xFFF1F5F9)
-                            )
+                            if (contactSummary.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = contactSummary,
+                                    fontSize = 10.5.sp,
+                                    color = Color(0xFF334155)
+                                )
+                            }
                         }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .height(1.5.dp)
+                                .background(modelTheme.primaryCompose)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(modelTheme.primaryCompose)
+                                .padding(18.dp)
+                        ) {
+                            Column {
+                                Text(
+                                    text = cv.nom.ifBlank { "VOTRE NOM" }.uppercase(),
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                if (contactSummary.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = contactSummary,
+                                        fontSize = 11.sp,
+                                        color = Color(0xFFF1F5F9)
+                                    )
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(modelTheme.accentCompose)
+                        )
                     }
-
-                    // Accent bar
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .background(modelTheme.accentCompose)
-                    )
 
                     // Corps de la lettre
                     Column(

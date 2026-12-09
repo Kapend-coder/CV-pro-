@@ -664,7 +664,7 @@ fun HomeScreen(
                             maxLines = 1
                         )
                         Text(
-                            text = model.layoutStyle.label,
+                            text = "${model.layoutStyle.label} • ${if (model.showPhoto) "Avec photo" else "Sans photo"}",
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = SecondaryBlue,

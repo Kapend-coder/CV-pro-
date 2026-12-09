@@ -42,6 +42,11 @@ class ExampleRobolectricTest {
   fun `all CV layout styles are represented in model registry`() {
     val usedLayouts = CVModelRegistry.models.map { it.layoutStyle }.toSet()
     assertEquals(CVLayoutStyle.entries.toSet(), usedLayouts)
+
+    val congolese = CVModelRegistry.getTheme(15)
+    assertFalse(congolese.showPhoto)
+    assertTrue(congolese.isFree)
+    assertEquals(CVLayoutStyle.CONGOLESE_CLASSIC, congolese.layoutStyle)
   }
 
   @Test
@@ -136,6 +141,57 @@ class ExampleRobolectricTest {
     assertEquals(15, adapted.selectedModelId)
     assertEquals("patrick.ilunga@exemple.cd", adapted.email)
     assertTrue(adapted.profil.contains("haute tension"))
+  }
+
+  @Test
+  fun `parseCVFromText extracts Congolese Roman numeral sections and extras`() {
+    val congoleseText = """
+      CURRICULUM VITAE
+      I. IDENTITES
+      Nom : KABONGO
+      Post nom : MWAMBA
+      Prénom : JEAN
+      Sexe : MASCULIN
+      Lieu et date de naissance : KOLWEZI, LE 10/03/1996
+      Etat - civil : CELIBATAIRE
+      Province d'origine : LUALABA
+      Nationalité : CONGOLAISE
+      Adresse : Q. Mutoshi, Kolwezi
+      Téléphone : +243 970 123 456
+      E-mail : jean.kabongo@exemple.cd
+
+      II. ETUDES FAITES
+      Licence en Informatique — Université de Kolwezi
+      2021
+
+      III. EXPERIENCES PROFESSIONNELLES
+      Informaticien — Société Minière (Kolwezi)
+      2022 - 2025
+      • Administration réseau et support utilisateurs
+
+      IV. AUTRE CONNAISSANCES
+      • Base de données, Bureautique
+
+      V. PERSONNES DE REFFERENCES
+      • M. Ilunga Paul, Directeur IT : +243 991 000 111
+
+      VI. LANGUES
+      • Français, Swahili, Anglais
+    """.trimIndent()
+
+    val parsed = CVDocumentImporter.parseCVFromText(congoleseText, CVEntity(selectedModelId = 15))
+    assertEquals("KABONGO MWAMBA JEAN", parsed.nom)
+    assertEquals("+243 970 123 456", parsed.tel)
+    assertEquals("jean.kabongo@exemple.cd", parsed.email)
+    val extras = CVJsonHelper.parseExtras(parsed.certificationsJson)
+    assertEquals("MASCULIN", extras.sexe)
+    assertEquals("CELIBATAIRE", extras.etatCivil)
+    assertEquals("LUALABA", extras.province)
+    assertEquals("CONGOLAISE", extras.nationalite)
+    assertEquals(1, extras.references.size)
+    assertEquals(1, CVJsonHelper.parseFormations(parsed.formationsJson).size)
+    assertEquals(1, CVJsonHelper.parseExperiences(parsed.experiencesJson).size)
+    assertEquals(3, CVJsonHelper.parseStringList(parsed.languesJson).size)
   }
 
   @Test

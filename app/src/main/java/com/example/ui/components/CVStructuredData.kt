@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.CVEntity
+import com.example.data.CVExtraData
 import com.example.data.CVJsonHelper
 import com.example.data.ExperienceItem
 import com.example.data.FormationItem
@@ -48,25 +49,26 @@ data class StructuredCVData(
     val experiences: List<ExperienceItem>,
     val formations: List<FormationItem>,
     val skills: List<String>,
-    val languages: List<String>
+    val languages: List<String>,
+    val extras: CVExtraData = CVExtraData()
 ) {
-    companion object {
-        private val defaultSkills = listOf(
-            "Développement Mobile",
-            "Gestion de Stock",
-            "Bases de données SQL",
-            "Maintenance Système",
-            "Travail en équipe",
-            "Rigueur & Méthode"
-        )
-        private val defaultLanguages = listOf(
-            "Français (Courant)",
-            "Swahili (Langue maternelle)",
-            "Anglais (Professionnel)"
-        )
+    val isCompletelyEmpty: Boolean
+        get() = fullName.isBlank() &&
+            jobTitle.isBlank() &&
+            phone.isBlank() &&
+            email.isBlank() &&
+            address.isBlank() &&
+            birthDate.isBlank() &&
+            profileSummary.isBlank() &&
+            experiences.isEmpty() &&
+            formations.isEmpty() &&
+            skills.isEmpty() &&
+            languages.isEmpty() &&
+            extras.references.isEmpty()
 
+    companion object {
         fun fromEntity(cv: CVEntity): StructuredCVData {
-            val cleanName = cv.nom.ifBlank { "VOTRE NOM" }.trim()
+            val cleanName = cv.nom.trim()
             val initials = cleanName
                 .split(" ")
                 .filter { it.isNotBlank() }
@@ -78,19 +80,18 @@ data class StructuredCVData(
             return StructuredCVData(
                 fullName = cleanName,
                 initials = initials,
-                jobTitle = cv.titre.ifBlank { "Poste recherché" }.trim(),
-                phone = cv.tel.ifBlank { "+243 000 000 000" }.trim(),
-                email = cv.email.ifBlank { "contact@email.cd" }.trim(),
-                address = cv.adresse.ifBlank { "Kolwezi, RDC" }.trim(),
+                jobTitle = cv.titre.trim(),
+                phone = cv.tel.trim(),
+                email = cv.email.trim(),
+                address = cv.adresse.trim(),
                 birthDate = cv.dateNaissance.trim(),
                 photoPath = cv.photoPath.trim(),
-                profileSummary = cv.profil.ifBlank {
-                    "Professionnel dynamique et motivé, orienté résultats et doté d'une forte capacité d'adaptation."
-                }.trim(),
+                profileSummary = cv.profil.trim(),
                 experiences = CVJsonHelper.parseExperiences(cv.experiencesJson),
                 formations = CVJsonHelper.parseFormations(cv.formationsJson),
-                skills = CVJsonHelper.parseStringList(cv.competencesJson, defaultSkills),
-                languages = CVJsonHelper.parseStringList(cv.languesJson, defaultLanguages)
+                skills = CVJsonHelper.parseStringList(cv.competencesJson, emptyList()),
+                languages = CVJsonHelper.parseStringList(cv.languesJson, emptyList()),
+                extras = CVJsonHelper.parseExtras(cv.certificationsJson)
             )
         }
     }
@@ -109,7 +110,7 @@ internal fun CVAvatar(
         modifier = Modifier
             .size(size)
             .clip(shape)
-            .border(2.dp, theme.accentCompose, shape)
+            .border(1.5.dp, theme.accentCompose, shape)
             .background(theme.secondaryCompose),
         contentAlignment = Alignment.Center
     ) {
@@ -149,7 +150,7 @@ internal fun CVSidebarSectionTitle(title: String, accentColor: Color) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(accentColor.copy(alpha = 0.55f))
+                .background(accentColor.copy(alpha = 0.45f))
         )
     }
 }
@@ -177,8 +178,8 @@ internal fun CVMainSectionTitle(
         Row(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
-                    .then(if (fullLineAccent) Modifier.fillMaxWidth() else Modifier.width(38.dp))
-                    .height(2.dp)
+                    .then(if (fullLineAccent) Modifier.fillMaxWidth() else Modifier.width(34.dp))
+                    .height(1.8.dp)
                     .background(accentColor)
             )
             if (!fullLineAccent) {
@@ -186,7 +187,7 @@ internal fun CVMainSectionTitle(
                     modifier = Modifier
                         .weight(1f)
                         .height(1.dp)
-                        .background(Color(0xFFCBD5E1))
+                        .background(Color(0xFFE2E8F0))
                 )
             }
         }
@@ -200,6 +201,7 @@ internal fun CVContactLine(
     iconTint: Color,
     textColor: Color = Color.White
 ) {
+    if (text.isBlank()) return
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -240,18 +242,23 @@ internal fun CVExperienceBlock(
                 color = theme.primaryCompose,
                 modifier = Modifier.weight(1f).padding(end = 6.dp)
             )
+            if (exp.dateDebutFin.isNotBlank()) {
+                Text(
+                    text = exp.dateDebutFin,
+                    fontSize = 9.5.sp,
+                    color = Color(0xFF475569)
+                )
+            }
+        }
+        val companyLine = listOf(exp.entreprise, exp.ville).filter { it.isNotBlank() }.joinToString(" — ")
+        if (companyLine.isNotBlank()) {
             Text(
-                text = exp.dateDebutFin.ifBlank { "2022 - Présent" },
-                fontSize = 9.5.sp,
-                color = Color(0xFF475569)
+                text = companyLine,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = theme.secondaryCompose
             )
         }
-        Text(
-            text = "${exp.entreprise.ifBlank { "Entreprise" }} — ${exp.ville.ifBlank { "Kolwezi" }}",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-            color = theme.secondaryCompose
-        )
         if (exp.description.isNotBlank()) {
             Spacer(modifier = Modifier.height(2.dp))
             exp.description.split("\n").filter { it.isNotBlank() }.forEach { line ->
@@ -290,18 +297,22 @@ internal fun CVFormationBlock(
                 color = theme.primaryCompose,
                 modifier = Modifier.weight(1f).padding(end = 6.dp)
             )
+            if (formation.annee.isNotBlank()) {
+                Text(
+                    text = formation.annee,
+                    fontSize = 9.5.sp,
+                    color = Color(0xFF475569)
+                )
+            }
+        }
+        if (formation.ecole.isNotBlank()) {
             Text(
-                text = formation.annee.ifBlank { "2020" },
+                text = formation.ecole,
                 fontSize = 9.5.sp,
-                color = Color(0xFF475569)
+                fontWeight = FontWeight.Medium,
+                color = theme.secondaryCompose
             )
         }
-        Text(
-            text = formation.ecole.ifBlank { "Établissement" },
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = theme.secondaryCompose
-        )
         if (formation.description.isNotBlank()) {
             Text(
                 text = formation.description,

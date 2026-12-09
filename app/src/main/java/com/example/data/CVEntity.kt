@@ -8,27 +8,27 @@ import org.json.JSONObject
 @Entity(tableName = "cv_table")
 data class CVEntity(
     @PrimaryKey val id: Int = 1,
-    val nom: String = "Arsène KAPEND",
-    val titre: String = "Ingénieur Logiciel & Développeur Mobile",
-    val tel: String = "+243 977 811 446",
-    val email: String = "arsenekapendakalend@gmail.com",
-    val adresse: String = "Kolwezi, Lualaba, RDC",
-    val dateNaissance: String = "15/05/1998",
+    val nom: String = "",
+    val titre: String = "",
+    val tel: String = "",
+    val email: String = "",
+    val adresse: String = "",
+    val dateNaissance: String = "",
     val photoPath: String = "",
-    val profil: String = "Professionnel dynamique et rigoureux avec solide expérience en conception d'applications mobiles et systèmes de gestion. Capacité démontrée à concevoir des solutions robustes adaptées aux entreprises minières, télécoms et ONG en RDC.",
+    val profil: String = "",
     val experiencesJson: String = "",
     val formationsJson: String = "",
     val competencesJson: String = "",
     val languesJson: String = "",
     val certificationsJson: String = "",
-    val selectedModelId: Int = 1
+    val selectedModelId: Int = 15
 )
 
 data class ExperienceItem(
     val id: String = java.util.UUID.randomUUID().toString(),
     val poste: String = "",
     val entreprise: String = "",
-    val ville: String = "Kolwezi",
+    val ville: String = "",
     val dateDebutFin: String = "",
     val description: String = ""
 )
@@ -41,26 +41,17 @@ data class FormationItem(
     val description: String = ""
 )
 
+data class CVExtraData(
+    val sexe: String = "",
+    val etatCivil: String = "",
+    val nationalite: String = "",
+    val province: String = "",
+    val references: List<String> = emptyList()
+)
+
 object CVJsonHelper {
     fun parseExperiences(json: String): List<ExperienceItem> {
-        if (json.isBlank()) {
-            return listOf(
-                ExperienceItem(
-                    poste = "Développeur d'Applications",
-                    entreprise = "SmartTech Kolwezi",
-                    ville = "Kolwezi",
-                    dateDebutFin = "2023 - Présent",
-                    description = "Développement d'applications de gestion de stock et caisse 100% offline. Optimisation des performances et déploiement local."
-                ),
-                ExperienceItem(
-                    poste = "Assistant Informatique & Réseaux",
-                    entreprise = "Services Mines & Logistique",
-                    ville = "Kolwezi",
-                    dateDebutFin = "2021 - 2023",
-                    description = "Maintenance du parc informatique, gestion des bases de données de production et support technique aux utilisateurs."
-                )
-            )
-        }
+        if (json.isBlank()) return emptyList()
         val list = mutableListOf<ExperienceItem>()
         try {
             val arr = JSONArray(json)
@@ -97,22 +88,7 @@ object CVJsonHelper {
     }
 
     fun parseFormations(json: String): List<FormationItem> {
-        if (json.isBlank()) {
-            return listOf(
-                FormationItem(
-                    diplome = "Licence en Sciences Informatiques",
-                    ecole = "Université de Kolwezi",
-                    annee = "2019 - 2022",
-                    description = "Spécialisation Génie Logiciel et Systèmes d'Information."
-                ),
-                FormationItem(
-                    diplome = "Diplôme d'État Scientifique",
-                    ecole = "Institut Technique & Scientifique",
-                    annee = "2018",
-                    description = "Option Mathématiques-Physique."
-                )
-            )
-        }
+        if (json.isBlank()) return emptyList()
         val list = mutableListOf<FormationItem>()
         try {
             val arr = JSONArray(json)
@@ -146,13 +122,14 @@ object CVJsonHelper {
         return arr.toString()
     }
 
-    fun parseStringList(json: String, defaults: List<String>): List<String> {
+    fun parseStringList(json: String, defaults: List<String> = emptyList()): List<String> {
         if (json.isBlank()) return defaults
         val list = mutableListOf<String>()
         try {
             val arr = JSONArray(json)
             for (i in 0 until arr.length()) {
-                list.add(arr.getString(i))
+                val value = arr.getString(i).trim()
+                if (value.isNotEmpty()) list.add(value)
             }
         } catch (_: Exception) {
             return defaults
@@ -166,5 +143,42 @@ object CVJsonHelper {
             arr.put(s)
         }
         return arr.toString()
+    }
+
+    fun parseExtras(json: String): CVExtraData {
+        if (json.isBlank()) return CVExtraData()
+        return try {
+            val obj = JSONObject(json)
+            val refsArr = obj.optJSONArray("references")
+            val refs = buildList {
+                if (refsArr != null) {
+                    for (i in 0 until refsArr.length()) {
+                        val value = refsArr.optString(i).trim()
+                        if (value.isNotEmpty()) add(value)
+                    }
+                }
+            }
+            CVExtraData(
+                sexe = obj.optString("sexe"),
+                etatCivil = obj.optString("etatCivil"),
+                nationalite = obj.optString("nationalite"),
+                province = obj.optString("province"),
+                references = refs
+            )
+        } catch (_: Exception) {
+            CVExtraData()
+        }
+    }
+
+    fun serializeExtras(extras: CVExtraData): String {
+        val obj = JSONObject()
+        obj.put("sexe", extras.sexe)
+        obj.put("etatCivil", extras.etatCivil)
+        obj.put("nationalite", extras.nationalite)
+        obj.put("province", extras.province)
+        val refsArr = JSONArray()
+        extras.references.forEach { refsArr.put(it) }
+        obj.put("references", refsArr)
+        return obj.toString()
     }
 }

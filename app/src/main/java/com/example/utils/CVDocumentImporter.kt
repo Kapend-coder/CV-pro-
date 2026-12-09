@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.example.data.CVEntity
+import com.example.data.CVExtraData
 import com.example.data.CVJsonHelper
 import com.example.data.ExperienceItem
 import com.example.data.FormationItem
@@ -40,6 +41,7 @@ object CVDocumentImporter {
         FORMATION,
         COMPETENCES,
         LANGUES,
+        REFERENCES,
         OTHER
     }
 
@@ -247,6 +249,7 @@ object CVDocumentImporter {
             SectionType.FORMATION to mutableListOf(),
             SectionType.COMPETENCES to mutableListOf(),
             SectionType.LANGUES to mutableListOf(),
+            SectionType.REFERENCES to mutableListOf(),
             SectionType.OTHER to mutableListOf()
         )
 
@@ -268,12 +271,18 @@ object CVDocumentImporter {
         val contactSearchLines = if (headerLines.isNotEmpty()) headerLines else cleanedLines.take(12)
 
         var parsedName = ""
+        var parsedPostNom = ""
+        var parsedPrenom = ""
         var parsedTitle = ""
         var parsedAddress = ""
         var parsedBirthDate = ""
+        var parsedSexe = ""
+        var parsedEtatCivil = ""
+        var parsedProvince = ""
+        var parsedNationalite = ""
 
         val birthPrefixRegex = Regex(
-            "^(?:n[ée](?:\\(?e\\)?)?\\s+le|date\\s+de\\s+naissance|naissance|dob|birth\\s*(?:date|day)?)\\s*[:\\-]?\\s*(.+)$",
+            "^(?:lieu\\s+et\\s+date\\s+de\\s+naissance|n[ée](?:\\(?e\\)?)?\\s+le|date\\s+de\\s+naissance|naissance|dob|birth\\s*(?:date|day)?)\\s*[:\\-]?\\s*(.+)$",
             RegexOption.IGNORE_CASE
         )
         val addressPrefixRegex = Regex(
@@ -281,6 +290,13 @@ object CVDocumentImporter {
             RegexOption.IGNORE_CASE
         )
         val namePrefixRegex = Regex("^(?:nom(?:\\s+complet)?|full\\s+name|name)\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+        val postNomPrefixRegex = Regex("^post[\\s\\-–—]*nom\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+        val prenomPrefixRegex = Regex("^pr[ée]nom\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+        val sexePrefixRegex = Regex("^(?:sexe|genre|gender)\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+        val etatCivilPrefixRegex = Regex("^[ée]tat[\\s\\-–—]*civil\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+        val provincePrefixRegex = Regex("^province(?:\\s+d['’]?origine)?\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+        val natPrefixRegex = Regex("^nationalit[ée]\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+        val skipParentLineRegex = Regex("^(?:nom\\s+du\\s+p[èe]re|nom\\s+de\\s+la\\s+m[èe]re|territoire)\\s*[:\\-]", RegexOption.IGNORE_CASE)
         val titlePrefixRegex = Regex("^(?:titre|poste(?:\\s+vis[ée]|\\s+recherch[ée])?|profession|title|role)\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
         val emailPrefixRegex = Regex("^(?:e-?mail|courriel)\\s*[:\\-]\\s*", RegexOption.IGNORE_CASE)
         val phonePrefixRegex = Regex("^(?:t[ée]l(?:[ée]phone)?|phone|mobile|gsm|whatsapp)\\s*[:\\-]\\s*", RegexOption.IGNORE_CASE)
@@ -288,6 +304,44 @@ object CVDocumentImporter {
         val candidateHeaderTextLines = mutableListOf<String>()
 
         for (line in contactSearchLines) {
+            if (skipParentLineRegex.containsMatchIn(line)) continue
+
+            postNomPrefixRegex.find(line)?.let { match ->
+                if (parsedPostNom.isBlank()) parsedPostNom = match.groupValues[1].trim()
+                return@let
+            }
+            if (postNomPrefixRegex.containsMatchIn(line)) continue
+
+            prenomPrefixRegex.find(line)?.let { match ->
+                if (parsedPrenom.isBlank()) parsedPrenom = match.groupValues[1].trim()
+                return@let
+            }
+            if (prenomPrefixRegex.containsMatchIn(line)) continue
+
+            sexePrefixRegex.find(line)?.let { match ->
+                if (parsedSexe.isBlank()) parsedSexe = match.groupValues[1].trim()
+                return@let
+            }
+            if (sexePrefixRegex.containsMatchIn(line)) continue
+
+            etatCivilPrefixRegex.find(line)?.let { match ->
+                if (parsedEtatCivil.isBlank()) parsedEtatCivil = match.groupValues[1].trim()
+                return@let
+            }
+            if (etatCivilPrefixRegex.containsMatchIn(line)) continue
+
+            provincePrefixRegex.find(line)?.let { match ->
+                if (parsedProvince.isBlank()) parsedProvince = match.groupValues[1].trim()
+                return@let
+            }
+            if (provincePrefixRegex.containsMatchIn(line)) continue
+
+            natPrefixRegex.find(line)?.let { match ->
+                if (parsedNationalite.isBlank()) parsedNationalite = match.groupValues[1].trim()
+                return@let
+            }
+            if (natPrefixRegex.containsMatchIn(line)) continue
+
             birthPrefixRegex.find(line)?.let { match ->
                 if (parsedBirthDate.isBlank()) parsedBirthDate = match.groupValues[1].trim()
                 return@let
@@ -336,6 +390,12 @@ object CVDocumentImporter {
             }
         }
 
+        if (parsedPostNom.isNotBlank() || parsedPrenom.isNotBlank()) {
+            parsedName = listOf(parsedName, parsedPostNom, parsedPrenom)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+                .trim()
+        }
         if (parsedName.isBlank() && candidateHeaderTextLines.isNotEmpty()) {
             parsedName = candidateHeaderTextLines.first()
                 .replace(Regex("\\s{2,}"), " ")
@@ -365,6 +425,19 @@ object CVDocumentImporter {
 
         val langLines = sectionBuckets[SectionType.LANGUES].orEmpty()
         val parsedLanguages = parseTagList(langLines)
+
+        val refLines = sectionBuckets[SectionType.REFERENCES].orEmpty()
+            .map { it.replace(bulletPrefixRegex, "").trim() }
+            .filter { it.length >= 3 }
+
+        val existingExtras = CVJsonHelper.parseExtras(existing.certificationsJson)
+        val mergedExtras = CVExtraData(
+            sexe = parsedSexe.ifBlank { existingExtras.sexe },
+            etatCivil = parsedEtatCivil.ifBlank { existingExtras.etatCivil },
+            nationalite = parsedNationalite.ifBlank { existingExtras.nationalite },
+            province = parsedProvince.ifBlank { existingExtras.province },
+            references = if (refLines.isNotEmpty()) refLines else existingExtras.references
+        )
 
         val hasSubstantialImport = parsedExperiences.isNotEmpty() ||
             parsedFormations.isNotEmpty() ||
@@ -399,13 +472,15 @@ object CVDocumentImporter {
                 parsedLanguages.isNotEmpty() -> CVJsonHelper.serializeStringList(parsedLanguages)
                 hasSubstantialImport -> "[]"
                 else -> existing.languesJson
-            }
+            },
+            certificationsJson = CVJsonHelper.serializeExtras(mergedExtras)
         )
     }
 
     private fun detectSectionHeading(rawLine: String): Pair<SectionType, String>? {
         val cleaned = rawLine
             .trimStart('#', '*', '-', '•', '▪', ' ')
+            .replace(Regex("^(?:[IVX]{1,5}|\\d{1,2})\\s*[.)\\-]\\s+", RegexOption.IGNORE_CASE), "")
             .trim()
         if (cleaned.length > 55) return null
 
@@ -417,6 +492,9 @@ object CVDocumentImporter {
         if (norm.isBlank()) return null
 
         val type = when {
+            norm in setOf("identites", "identite", "etat civil", "etat-civil", "informations personnelles") ->
+                SectionType.HEADER
+
             norm in setOf(
                 "profil", "profil professionnel", "resume", "resume professionnel",
                 "a propos", "a propos de moi", "presentation", "summary",
@@ -432,13 +510,14 @@ object CVDocumentImporter {
 
             norm in setOf(
                 "formation", "formations", "formations & diplomes", "formations et diplomes",
-                "education", "etudes", "etudes & formations", "etudes et formations",
+                "education", "etudes", "etudes faites", "etudes & formations", "etudes et formations",
                 "diplomes", "parcours academique", "academic background", "scolarite"
             ) -> SectionType.FORMATION
 
             norm in setOf(
                 "competences", "competence", "competences cles", "competences techniques",
                 "competences professionnelles", "savoir-faire", "savoir faire",
+                "autre connaissances", "autres connaissances", "connaissances",
                 "skills", "technical skills", "core competencies", "expertise", "atouts"
             ) -> SectionType.COMPETENCES
 
@@ -447,8 +526,13 @@ object CVDocumentImporter {
             ) -> SectionType.LANGUES
 
             norm in setOf(
+                "references", "personnes de references", "personnes de refferences", "personne de reference"
+            ) -> SectionType.REFERENCES
+
+            norm in setOf(
                 "centres d'interet", "centres dinteret", "interets", "loisirs",
-                "hobbies", "interests", "references", "certifications", "projets"
+                "hobbies", "interests", "certifications", "projets",
+                "activites extraprofessionnelles", "mes valeurs", "publications"
             ) -> SectionType.OTHER
 
             else -> null

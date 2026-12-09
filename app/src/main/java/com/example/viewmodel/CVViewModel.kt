@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.AppDatabase
 import com.example.data.CVEntity
+import com.example.data.CVExtraData
 import com.example.data.CVJsonHelper
 import com.example.data.ExperienceItem
 import com.example.data.FormationItem
@@ -75,14 +76,14 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
     private val _cvState = MutableStateFlow(CVEntity())
     val cvState: StateFlow<CVEntity> = _cvState.asStateFlow()
 
-    // Letter of motivation states
-    private val _entrepriseCible = MutableStateFlow("Kamoa Copper SA")
+    // Letter of motivation states (blank by default on first launch)
+    private val _entrepriseCible = MutableStateFlow("")
     val entrepriseCible: StateFlow<String> = _entrepriseCible.asStateFlow()
 
-    private val _posteVisé = MutableStateFlow("Ingénieur Informaticien / Développeur")
+    private val _posteVisé = MutableStateFlow("")
     val posteVisé: StateFlow<String> = _posteVisé.asStateFlow()
 
-    private val _villeLettre = MutableStateFlow("Kolwezi")
+    private val _villeLettre = MutableStateFlow("")
     val villeLettre: StateFlow<String> = _villeLettre.asStateFlow()
 
     private val _lettreTexte = MutableStateFlow("")
@@ -291,7 +292,7 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
             dateNaissance = dateNaissance
         )
         updateCV(updated)
-        if (_posteVisé.value.isBlank() || _posteVisé.value == "Ingénieur Informaticien / Développeur") {
+        if (_posteVisé.value.isBlank() && titre.isNotBlank()) {
             _posteVisé.value = titre
         }
     }
@@ -330,6 +331,12 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
         updateCV(updated)
     }
 
+    fun updateExtras(extras: CVExtraData) {
+        val json = CVJsonHelper.serializeExtras(extras)
+        val updated = _cvState.value.copy(certificationsJson = json)
+        updateCV(updated)
+    }
+
     fun selectModel(modelId: Int) {
         _selectedLayoutOverride.value = null
         val updated = _cvState.value.copy(selectedModelId = modelId)
@@ -359,33 +366,37 @@ class CVViewModel(application: Application) : AndroidViewModel(application) {
     fun regenerateLettre() {
         val dateFormatted = SimpleDateFormat("dd MMMM yyyy", Locale.FRENCH).format(Date())
         val cv = _cvState.value
-        val ent = _entrepriseCible.value.ifBlank { "L'Entreprise" }
-        val pst = _posteVisé.value.ifBlank { cv.titre.ifBlank { "Poste souhaité" } }
-        val vil = _villeLettre.value.ifBlank { "Kolwezi" }
+        val ent = _entrepriseCible.value.ifBlank { "[Nom de l'entreprise]" }
+        val pst = _posteVisé.value.ifBlank { cv.titre.ifBlank { "[Poste souhaité]" } }
+        val vil = _villeLettre.value.ifBlank { cv.adresse.ifBlank { "[Ville]" } }
 
-        val defaultComps = listOf("développement logiciel", "gestion de données", "rigueur technique", "travail en équipe")
-        val comps = CVJsonHelper.parseStringList(cv.competencesJson, defaultComps).take(3).joinToString(", ")
+        val userSkills = CVJsonHelper.parseStringList(cv.competencesJson, emptyList()).take(3)
+        val skillsClause = if (userSkills.isNotEmpty()) {
+            "Fort(e) de compétences confirmées en ${userSkills.joinToString(", ")}, ainsi que d'une solide rigueur professionnelle"
+        } else {
+            "Doté(e) d'une solide formation et d'une réelle rigueur professionnelle"
+        }
 
         val text = """$vil, le $dateFormatted
 
 À l'attention de la Direction des Ressources Humaines
 $ent
-$vil, République Démocratique du Congo
+$vil
 
 Objet : Candidature au poste de $pst
 
 Madame, Monsieur,
 
-Actuellement diplômé et passionné par les défis technologiques et organisationnels de notre région, je me permets de vous soumettre ma candidature pour le poste de $pst au sein de votre prestigieuse structure $ent.
+Me permettant de vous adresser la présente, je souhaite vous soumettre ma candidature pour le poste de $pst au sein de votre structure $ent.
 
-Fort de compétences confirmées en $comps, ainsi que d'une solide rigueur professionnelle, j'ai développé une grande capacité d'adaptation et un sens aigu des responsabilités. Mon parcours m'a permis de collaborer efficacement au sein d'équipes pluridisciplinaires et de délivrer des solutions de haute qualité dans le respect des délais et des exigences opérationnelles.
+$skillsClause, j'ai développé une grande capacité d'adaptation et un sens aigu des responsabilités. Mon parcours m'a permis de collaborer efficacement au sein d'équipes pluridisciplinaires et de mener mes missions avec sérieux et efficacité.
 
-Intégrer $ent représente pour moi une opportunité exceptionnelle de mettre mon énergie, mes connaissances techniques et ma détermination au service du développement de vos activités à $vil. Je suis prêt à m'investir pleinement pour contribuer activement à vos objectifs de performance.
+Intégrer $ent représente pour moi une véritable opportunité de mettre mon énergie, mes connaissances et ma détermination au service du développement de vos activités. Je suis prêt(e) à m'investir pleinement pour contribuer activement à vos objectifs.
 
-Restant à votre entière disposition pour un entretien au cours duquel je pourrai vous exposer plus en détail mes motivations et mon engagement, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations les plus distinguées.
+Restant à votre entière disposition pour un entretien au cours duquel je pourrai vous exposer plus en détail mes motivations, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations les plus distinguées.
 
 
-${cv.nom.ifBlank { "Le Candidat" }}"""
+${cv.nom.ifBlank { "[Votre Nom Complet]" }}"""
 
         _lettreTexte.value = text
     }

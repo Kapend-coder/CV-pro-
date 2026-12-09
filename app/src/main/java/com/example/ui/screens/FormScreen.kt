@@ -95,7 +95,9 @@ fun FormScreen(
     val isImportingCV by viewModel.isImportingCV.collectAsState()
     var currentStep by remember { mutableIntStateOf(1) }
     val context = LocalContext.current
-    val selectedModelName = CVModelRegistry.getTheme(cv.selectedModelId).name
+    val activeModelTheme = CVModelRegistry.getTheme(cv.selectedModelId)
+    val selectedModelName = activeModelTheme.name
+    val supportsPhoto = activeModelTheme.showPhoto
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -290,6 +292,7 @@ fun FormScreen(
                     1 -> Step1PersonalInfo(
                         cv = cv,
                         selectedModelName = selectedModelName,
+                        supportsPhoto = supportsPhoto,
                         isImportingCV = isImportingCV,
                         onImportCV = {
                             importCvLauncher.launch(
@@ -304,11 +307,13 @@ fun FormScreen(
                         onUpdate = { nom, titre, tel, email, adresse, dateN ->
                             viewModel.updatePersonalInfo(nom, titre, tel, email, adresse, dateN)
                         },
+                        onUpdateExtras = { viewModel.updateExtras(it) },
                         onPickPhoto = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
-                        }
+                        },
+                        onClearPhoto = { viewModel.updatePhotoPath("") }
                     )
                     2 -> Step2Profil(
                         profil = cv.profil,
@@ -325,8 +330,10 @@ fun FormScreen(
                     5 -> Step5Competences(
                         competencesJson = cv.competencesJson,
                         languesJson = cv.languesJson,
+                        certificationsJson = cv.certificationsJson,
                         onUpdateCompetences = { viewModel.updateCompetences(it) },
-                        onUpdateLangues = { viewModel.updateLangues(it) }
+                        onUpdateLangues = { viewModel.updateLangues(it) },
+                        onUpdateExtras = { viewModel.updateExtras(it) }
                     )
                 }
 
@@ -340,11 +347,24 @@ fun FormScreen(
 private fun Step1PersonalInfo(
     cv: com.example.data.CVEntity,
     selectedModelName: String,
+    supportsPhoto: Boolean,
     isImportingCV: Boolean,
     onImportCV: () -> Unit,
     onUpdate: (String, String, String, String, String, String) -> Unit,
-    onPickPhoto: () -> Unit
+    onUpdateExtras: (com.example.data.CVExtraData) -> Unit,
+    onPickPhoto: () -> Unit,
+    onClearPhoto: () -> Unit
 ) {
+    val extras = remember(cv.certificationsJson) { CVJsonHelper.parseExtras(cv.certificationsJson) }
+    var showExtraIdentity by remember {
+        mutableStateOf(
+            extras.sexe.isNotBlank() ||
+                extras.etatCivil.isNotBlank() ||
+                extras.province.isNotBlank() ||
+                extras.nationalite.isNotBlank()
+        )
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(
             shape = RoundedCornerShape(12.dp),
@@ -413,51 +433,64 @@ private fun Step1PersonalInfo(
                 modifier = Modifier.padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Photo de profil",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryBlue
-                )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Photo picker avatar
-            Box(
-                modifier = Modifier
-                    .size(95.dp)
-                    .clip(CircleShape)
-                    .border(2.dp, SecondaryBlue, CircleShape)
-                    .background(Color(0xFFE2E8F0))
-                    .clickable { onPickPhoto() },
-                contentAlignment = Alignment.Center
-            ) {
-                if (cv.photoPath.isNotBlank()) {
-                    AsyncImage(
-                        model = cv.photoPath,
-                        contentDescription = "Photo CV",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.AddPhotoAlternate,
-                            contentDescription = "Ajouter photo",
-                            tint = SecondaryBlue,
-                            modifier = Modifier.size(32.dp)
-                        )
+                if (supportsPhoto) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.testTag("form_photo_section")
+                    ) {
                         Text(
-                            text = "Ajouter",
-                            fontSize = 10.sp,
-                            color = SecondaryBlue,
-                            fontWeight = FontWeight.Medium
+                            text = "Photo de profil",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryBlue
                         )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .size(95.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, SecondaryBlue, CircleShape)
+                                .background(Color(0xFFE2E8F0))
+                                .clickable { onPickPhoto() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (cv.photoPath.isNotBlank()) {
+                                AsyncImage(
+                                    model = cv.photoPath,
+                                    contentDescription = "Photo CV",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = Icons.Default.AddPhotoAlternate,
+                                        contentDescription = "Ajouter photo",
+                                        tint = SecondaryBlue,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                    Text(
+                                        text = "Ajouter",
+                                        fontSize = 10.sp,
+                                        color = SecondaryBlue,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+
+                        if (cv.photoPath.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            androidx.compose.material3.TextButton(onClick = onClearPhoto) {
+                                Text("Retirer la photo", fontSize = 11.sp, color = Color(0xFFDC2626))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = cv.nom,
@@ -522,12 +555,67 @@ private fun Step1PersonalInfo(
                 OutlinedTextField(
                     value = cv.dateNaissance,
                     onValueChange = { onUpdate(cv.nom, cv.titre, cv.tel, cv.email, cv.adresse, it) },
-                    label = { Text("Date de naissance (ex: 15/05/1998)") },
+                    label = { Text("Lieu et date de naissance (Optionnel)") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_date_naissance")
                 )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showExtraIdentity = !showExtraIdentity }
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showExtraIdentity) "▼ Détails état-civil RDC (Optionnel)" else "▶ Détails état-civil RDC (Optionnel)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SecondaryBlue
+                    )
+                }
+
+                if (showExtraIdentity) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = extras.sexe,
+                            onValueChange = { onUpdateExtras(extras.copy(sexe = it)) },
+                            label = { Text("Sexe") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = extras.etatCivil,
+                            onValueChange = { onUpdateExtras(extras.copy(etatCivil = it)) },
+                            label = { Text("État-civil") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = extras.province,
+                            onValueChange = { onUpdateExtras(extras.copy(province = it)) },
+                            label = { Text("Province d'origine") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = extras.nationalite,
+                            onValueChange = { onUpdateExtras(extras.copy(nationalite = it)) },
+                            label = { Text("Nationalité") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
     }
@@ -546,14 +634,14 @@ private fun Step2Profil(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "Résumé professionnel",
+                text = "Résumé professionnel (Optionnel)",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = PrimaryBlue
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Présentez brièvement votre parcours, vos forces et vos ambitions pour capter l'attention des recruteurs.",
+                text = "Présentez brièvement votre parcours, vos points forts et votre objectif professionnel.",
                 fontSize = 12.sp,
                 color = Color(0xFF475569)
             )
@@ -563,31 +651,14 @@ private fun Step2Profil(
             OutlinedTextField(
                 value = profil,
                 onValueChange = onUpdate,
-                label = { Text("À propos de moi (5-8 lignes)") },
+                label = { Text("À propos de moi") },
+                placeholder = { Text("Rédigez votre résumé professionnel...") },
                 minLines = 5,
                 maxLines = 10,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("input_profil")
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        onUpdate(
-                            "Professionnel rigoureux et engagé, doté d'une expérience concrète en environnement exigeant. " +
-                            "Maîtrise des standards techniques, sens du détail et grande autonomie. Motivé pour apporter une " +
-                            "valeur ajoutée immédiate à votre structure à Kolwezi."
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2E8F0)),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Exemple Pro", color = PrimaryBlue, fontSize = 11.sp)
-                }
-            }
         }
     }
 }
@@ -813,6 +884,27 @@ private fun Step4Formations(
             }
         }
 
+        if (items.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Aucune formation ajoutée. Cliquez sur 'Ajouter'.",
+                        fontSize = 13.sp,
+                        color = Color(0xFF475569)
+                    )
+                }
+            }
+        }
+
         items.forEachIndexed { index, item ->
             Card(
                 shape = RoundedCornerShape(12.dp),
@@ -919,20 +1011,23 @@ private fun Step4Formations(
 private fun Step5Competences(
     competencesJson: String,
     languesJson: String,
+    certificationsJson: String,
     onUpdateCompetences: (List<String>) -> Unit,
-    onUpdateLangues: (List<String>) -> Unit
+    onUpdateLangues: (List<String>) -> Unit,
+    onUpdateExtras: (com.example.data.CVExtraData) -> Unit
 ) {
-    val defaultComps = listOf("Développement Mobile", "Gestion de Stock", "Bases de données SQL", "Maintenance Système", "Travail en équipe", "Rigueur & Méthode")
     var skills by remember(competencesJson) {
-        mutableStateOf(CVJsonHelper.parseStringList(competencesJson, defaultComps))
+        mutableStateOf(CVJsonHelper.parseStringList(competencesJson, emptyList()))
     }
     var newSkillText by remember { mutableStateOf("") }
 
-    val defaultLangs = listOf("Français (Courant)", "Swahili (Langue maternelle)", "Anglais (Professionnel)")
     var languages by remember(languesJson) {
-        mutableStateOf(CVJsonHelper.parseStringList(languesJson, defaultLangs))
+        mutableStateOf(CVJsonHelper.parseStringList(languesJson, emptyList()))
     }
     var newLangText by remember { mutableStateOf("") }
+
+    val extras = remember(certificationsJson) { CVJsonHelper.parseExtras(certificationsJson) }
+    var newRefText by remember { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Compétences
@@ -944,41 +1039,49 @@ private fun Step5Competences(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Compétences professionnelles",
+                    text = "Compétences & connaissances",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryBlue
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    skills.forEach { skill ->
-                        InputChip(
-                            selected = true,
-                            onClick = {},
-                            label = { Text(skill, fontSize = 11.sp) },
-                            trailingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Supprimer",
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clickable {
-                                            val newList = skills - skill
-                                            skills = newList
-                                            onUpdateCompetences(newList)
-                                        }
+                if (skills.isEmpty()) {
+                    Text(
+                        text = "Aucune compétence ajoutée pour le moment.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF64748B)
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        skills.forEach { skill ->
+                            InputChip(
+                                selected = true,
+                                onClick = {},
+                                label = { Text(skill, fontSize = 11.sp) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Supprimer",
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable {
+                                                val newList = skills - skill
+                                                skills = newList
+                                                onUpdateCompetences(newList)
+                                            }
+                                    )
+                                },
+                                colors = InputChipDefaults.inputChipColors(
+                                    selectedContainerColor = Color(0xFFE0EDF8),
+                                    selectedLabelColor = PrimaryBlue
                                 )
-                            },
-                            colors = InputChipDefaults.inputChipColors(
-                                selectedContainerColor = Color(0xFFE0EDF8),
-                                selectedLabelColor = PrimaryBlue
                             )
-                        )
+                        }
                     }
                 }
 
@@ -1030,34 +1133,42 @@ private fun Step5Competences(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    languages.forEach { lang ->
-                        InputChip(
-                            selected = true,
-                            onClick = {},
-                            label = { Text(lang, fontSize = 11.sp) },
-                            trailingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Supprimer",
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clickable {
-                                            val newList = languages - lang
-                                            languages = newList
-                                            onUpdateLangues(newList)
-                                        }
+                if (languages.isEmpty()) {
+                    Text(
+                        text = "Aucune langue ajoutée pour le moment.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF64748B)
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        languages.forEach { lang ->
+                            InputChip(
+                                selected = true,
+                                onClick = {},
+                                label = { Text(lang, fontSize = 11.sp) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Supprimer",
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable {
+                                                val newList = languages - lang
+                                                languages = newList
+                                                onUpdateLangues(newList)
+                                            }
+                                    )
+                                },
+                                colors = InputChipDefaults.inputChipColors(
+                                    selectedContainerColor = Color(0xFFF1F5F9),
+                                    selectedLabelColor = PrimaryBlue
                                 )
-                            },
-                            colors = InputChipDefaults.inputChipColors(
-                                selectedContainerColor = Color(0xFFFFEDD5),
-                                selectedLabelColor = Color(0xFF9A3412)
                             )
-                        )
+                        }
                     }
                 }
 
@@ -1070,7 +1181,7 @@ private fun Step5Competences(
                     OutlinedTextField(
                         value = newLangText,
                         onValueChange = { newLangText = it },
-                        label = { Text("Ex: Lingala, Tshiluba...") },
+                        label = { Text("Ex: Français, Swahili, Anglais...") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -1088,6 +1199,95 @@ private fun Step5Competences(
                             containerColor = AccentOrange,
                             contentColor = Color.White
                         ),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Ajouter")
+                    }
+                }
+            }
+        }
+
+        // Personnes de références (Optionnel - utile pour modèle CV Congolais)
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Personnes de références (Optionnel)",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryBlue
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                if (extras.references.isEmpty()) {
+                    Text(
+                        text = "Aucune référence ajoutée (nom, fonction et téléphone).",
+                        fontSize = 12.sp,
+                        color = Color(0xFF64748B)
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        extras.references.forEachIndexed { idx, ref ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = ref,
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF1E293B),
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val nextRefs = extras.references.toMutableList().also { it.removeAt(idx) }
+                                        onUpdateExtras(extras.copy(references = nextRefs))
+                                    },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Supprimer",
+                                        tint = Color(0xFFDC2626),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newRefText,
+                        onValueChange = { newRefText = it },
+                        label = { Text("Nom, poste & téléphone") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (newRefText.isNotBlank()) {
+                                val nextRefs = extras.references + newRefText.trim()
+                                onUpdateExtras(extras.copy(references = nextRefs))
+                                newRefText = ""
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text("Ajouter")
