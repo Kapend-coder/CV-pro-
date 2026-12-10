@@ -9,9 +9,7 @@ import com.example.ui.theme.CVModelRegistry
 import com.example.utils.BackupManager
 import com.example.utils.BackupPayload
 import com.example.utils.CVDocumentImporter
-import com.example.utils.DocumentAnalysisHelper
 import com.example.utils.GitHubUpdateChecker
-import com.example.utils.SupportedDocFormat
 import com.example.utils.UpdateCheckResult
 import com.example.utils.WordGenerator
 import org.junit.Assert.assertEquals
@@ -24,8 +22,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -195,90 +191,6 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `extractTextFromXlsxStream extracts shared strings and numeric cells`() {
-    val baos = ByteArrayOutputStream()
-    ZipOutputStream(baos).use { zos ->
-      zos.putNextEntry(ZipEntry("xl/sharedStrings.xml"))
-      zos.write(
-        """
-        <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-          <si><t>Produit</t></si>
-          <si><t>Montant</t></si>
-          <si><t>SmartSolution Kit</t></si>
-        </sst>
-        """.trimIndent().toByteArray(Charsets.UTF_8)
-      )
-      zos.closeEntry()
-
-      zos.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
-      zos.write(
-        """
-        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-          <sheetData>
-            <row r="1">
-              <c r="A1" t="s"><v>0</v></c>
-              <c r="B1" t="s"><v>1</v></c>
-            </row>
-            <row r="2">
-              <c r="A2" t="s"><v>2</v></c>
-              <c r="B2"><v>4500</v></c>
-            </row>
-          </sheetData>
-        </worksheet>
-        """.trimIndent().toByteArray(Charsets.UTF_8)
-      )
-      zos.closeEntry()
-    }
-
-    val extracted = DocumentAnalysisHelper.extractTextFromXlsxStream(
-      ByteArrayInputStream(baos.toByteArray())
-    )
-    assertTrue(extracted.contains("Produit | Montant"))
-    assertTrue(extracted.contains("SmartSolution Kit | 4500"))
-  }
-
-  @Test
-  fun `extractTextFromPptxStream extracts slides in numeric order`() {
-    val baos = ByteArrayOutputStream()
-    ZipOutputStream(baos).use { zos ->
-      zos.putNextEntry(ZipEntry("ppt/slides/slide2.xml"))
-      zos.write(
-        """
-        <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
-               xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-          <p:cSld><p:spTree><p:sp><p:txBody>
-            <a:p><a:r><a:t>Conclusion et Budget</a:t></a:r></a:p>
-          </p:txBody></p:sp></p:spTree></p:cSld>
-        </p:sld>
-        """.trimIndent().toByteArray(Charsets.UTF_8)
-      )
-      zos.closeEntry()
-
-      zos.putNextEntry(ZipEntry("ppt/slides/slide1.xml"))
-      zos.write(
-        """
-        <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
-               xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-          <p:cSld><p:spTree><p:sp><p:txBody>
-            <a:p><a:r><a:t>Rapport Annuel 2026</a:t></a:r></a:p>
-          </p:txBody></p:sp></p:spTree></p:cSld>
-        </p:sld>
-        """.trimIndent().toByteArray(Charsets.UTF_8)
-      )
-      zos.closeEntry()
-    }
-
-    val extracted = DocumentAnalysisHelper.extractTextFromPptxStream(
-      ByteArrayInputStream(baos.toByteArray())
-    )
-    val idx1 = extracted.indexOf("Diapositive 1")
-    val idx2 = extracted.indexOf("Diapositive 2")
-    assertTrue(idx1 >= 0 && idx2 > idx1)
-    assertTrue(extracted.contains("Rapport Annuel 2026"))
-    assertTrue(extracted.contains("Conclusion et Budget"))
-  }
-
-  @Test
   fun `parseReleaseJson extracts direct apk download url and detects newer CI release`() {
     val json = """
       {
@@ -302,33 +214,6 @@ class ExampleRobolectricTest {
       "https://github.com/arsenekapend/cv-pro/releases/download/v1.0.5/CV_Pro_v1.0.5_Installation.apk",
       info.apkDownloadUrl
     )
-  }
-
-  @Test
-  fun `prepareDocumentFromBytes detects Office formats inside generic octet-stream ZIP`() {
-    val xlsxBaos = ByteArrayOutputStream()
-    ZipOutputStream(xlsxBaos).use { zos ->
-      zos.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
-      zos.write(
-        """
-        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-          <sheetData>
-            <row r="1"><c r="A1"><v>2026</v></c></row>
-          </sheetData>
-        </worksheet>
-        """.trimIndent().toByteArray(Charsets.UTF_8)
-      )
-      zos.closeEntry()
-    }
-
-    val payload = DocumentAnalysisHelper.prepareDocumentFromBytes(
-      rawBytes = xlsxBaos.toByteArray(),
-      fileName = "fichier_sans_extension",
-      mimeType = "application/octet-stream"
-    )
-    assertEquals(SupportedDocFormat.EXCEL, payload.format)
-    assertNotNull(payload.extractedText)
-    assertTrue(payload.extractedText!!.contains("2026"))
   }
 
   @Test

@@ -7,7 +7,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.example.ui.screens.AboutScreen
-import com.example.ui.screens.DocumentAnalysisScreen
 import com.example.ui.screens.FormScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LettreScreen
@@ -26,7 +25,6 @@ sealed class Screen(val route: String) {
     object Lettre : Screen("lettre")
     object Payment : Screen("payment")
     object About : Screen("about")
-    object DocumentAnalyzer : Screen("document_analyzer")
 }
 
 @Composable
@@ -67,9 +65,6 @@ fun AppNavGraph(
         }
         composable(Screen.About.route) {
             AboutScreen(navController = navController, viewModel = viewModel)
-        }
-        composable(Screen.DocumentAnalyzer.route) {
-            DocumentAnalysisScreen(navController = navController)
         }
     }
 }
